@@ -105,7 +105,20 @@ trunk serve
 
 Open `http://127.0.0.1:8080`.
 
-### 6. Production Build & Cloudflare Pages
+### 6. Production Build & Hosting
+
+#### Option A: GitHub Pages (Automatic via GitHub Actions)
+
+This repository includes [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which builds and deploys on every push to `main`:
+
+1. Open your GitHub repository → **Settings → Pages** → set **Source** to **GitHub Actions**.
+2. Open **Settings → Secrets and variables → Actions → Variables** (or **Secrets**) and add:
+   - `SUPABASE_URL` = `https://<your-project-ref>.supabase.co`
+   - `SUPABASE_PUBLISHABLE_KEY` = your public publishable/anon key (never a `service_role` key)
+3. Open **Actions** and run (or wait for) **Deploy Campus Connect to GitHub Pages**.
+4. Add `https://about-mayukh.github.io/campus-connect/auth/login` and `https://about-mayukh.github.io/campus-connect/auth/reset-password` to **Supabase → Authentication → URL Configuration → Redirect URLs**.
+
+#### Option B: Cloudflare Pages
 
 ```bash
 trunk build --release

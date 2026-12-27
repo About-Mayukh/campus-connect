@@ -92,7 +92,7 @@
           email,
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/auth/login`,
+            emailRedirectTo: `${window.location.origin}${cfg.basePath || ""}/auth/login`,
             data: {
               full_name: fullName,
               department,
@@ -172,7 +172,7 @@
       try {
         const sb = ensureClient();
         const { error } = await sb.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/auth/reset-password`,
+          redirectTo: `${window.location.origin}${cfg.basePath || ""}/auth/reset-password`,
         });
         if (error) return fail(error);
         return ok(true);
@@ -198,7 +198,7 @@
         const { error } = await sb.auth.resend({
           type: "signup",
           email,
-          options: { emailRedirectTo: `${window.location.origin}/auth/login` },
+          options: { emailRedirectTo: `${window.location.origin}${cfg.basePath || ""}/auth/login` },
         });
         if (error) return fail(error);
         return ok(true);

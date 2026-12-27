@@ -34,6 +34,7 @@ const supabaseKey = (
   env.SUPABASE_ANON_KEY ||
   ""
 ).trim();
+const basePath = (env.CAMPUS_BASE_PATH || "").trim().replace(/\/+$/, "");
 
 // Guard against accidentally pasting the Supabase dashboard URL
 const dashboardMatch = supabaseUrl.match(
@@ -66,6 +67,7 @@ window.__CAMPUS_CONNECT_CONFIG__ = ${JSON.stringify(
   {
     supabaseUrl,
     supabasePublishableKey: supabaseKey,
+    basePath,
   },
   null,
   2

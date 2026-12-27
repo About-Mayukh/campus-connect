@@ -30,9 +30,10 @@ use teacher_client_side::TeacherDashboardPage;
 fn App() -> impl IntoView {
     ToastContext::provide();
     AuthContext::provide();
+    let base_path = option_env!("CAMPUS_BASE_PATH").unwrap_or("");
 
     view! {
-        <Router>
+        <Router base=base_path>
             <ToastHost />
             <AppShell>
                 <Routes fallback=NotFoundPage>
