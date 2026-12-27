@@ -71,7 +71,10 @@ window.__CAMPUS_CONNECT_CONFIG__ = ${JSON.stringify(
   2
 )};
 `;
-fs.writeFileSync(path.join(publicDir, "env.js"), envJs, "utf8");
+const envPath = path.join(publicDir, "env.js");
+if (!fs.existsSync(envPath) || fs.readFileSync(envPath, "utf8") !== envJs) {
+  fs.writeFileSync(envPath, envJs, "utf8");
+}
 
 if (!supabaseUrl || !supabaseKey) {
   console.warn(
@@ -91,5 +94,11 @@ if (!found) {
   );
   process.exit(1);
 }
-fs.copyFileSync(found, path.join(vendorDir, "supabase.js"));
-console.log("[Campus Connect] Prepared public/env.js and public/vendor/supabase.js");
+const destVendor = path.join(vendorDir, "supabase.js");
+if (
+  !fs.existsSync(destVendor) ||
+  fs.statSync(destVendor).size !== fs.statSync(found).size
+) {
+  fs.copyFileSync(found, destVendor);
+}
+console.log("[Campus Connect] Verified public/env.js and public/vendor/supabase.js");

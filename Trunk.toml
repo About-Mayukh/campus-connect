@@ -3,6 +3,16 @@ target = "index.html"
 dist = "dist"
 public_url = "/"
 
+[watch]
+paths = ["./src", "./web", "./style/input.css"]
+ignore = [
+  "./public/env.js",
+  "./public/vendor",
+  "./style/output.css",
+  "./dist",
+  "./target",
+]
+
 [serve]
 addresses = ["127.0.0.1"]
 port = 8080
