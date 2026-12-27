@@ -70,7 +70,15 @@ pub fn EventsPage() -> impl IntoView {
         auth.session
             .get()
             .and_then(|s| s.profile)
-            .map(|p| p.can_create_events())
+            .map(|p| p.is_active_account())
+            .unwrap_or(false)
+    };
+
+    let can_publish_directly = move || {
+        auth.session
+            .get()
+            .and_then(|s| s.profile)
+            .map(|p| p.can_publish_events_directly())
             .unwrap_or(false)
     };
 
@@ -257,7 +265,7 @@ pub fn EventsPage() -> impl IntoView {
                 serde_json::Value::String(format!("{d}:00Z"))
             }
         };
-        let status = if is_admin() { "approved" } else { "pending" };
+        let status = if can_publish_directly() { "published" } else { "pending_approval" };
         let org_name = if org.is_empty() {
             auth.session
                 .get_untracked()
@@ -294,10 +302,10 @@ pub fn EventsPage() -> impl IntoView {
                     c_max.set(String::new());
                     c_banner_url.set(None);
                     create_open.set(false);
-                    toast.success(if status == "approved" {
+                    toast.success(if status == "published" {
                         "Event published!"
                     } else {
-                        "Event submitted for admin approval."
+                        "Event proposal submitted for admin approval."
                     });
                     reload_key.update(|k| *k += 1);
                 }
@@ -443,12 +451,12 @@ pub fn EventsPage() -> impl IntoView {
                                 let ev_time = ev.short_time();
                                 let ev_venue = ev.venue.clone();
                                 let status_tone = match ev_status.as_str() {
-                                    "approved" => BadgeTone::Success,
-                                    "pending" => BadgeTone::Warning,
-                                    "rejected" | "cancelled" => BadgeTone::Danger,
+                                    "published" => BadgeTone::Success,
+                                    "pending_approval" => BadgeTone::Warning,
+                                    "suspended" | "cancelled" => BadgeTone::Danger,
                                     _ => BadgeTone::Neutral,
                                 };
-                                let is_approved = ev_status == "approved";
+                                let is_approved = ev_status == "published" && ev.registration_enabled;
                                 view! {
                                     <Card class="flex flex-col p-0 overflow-hidden hover:shadow-md">
                                         {match ev_banner {
@@ -551,8 +559,8 @@ pub fn EventsPage() -> impl IntoView {
                 Some(ev) => {
                     let is_reg = regs.get().get(&ev.id).map(|r| r.status == "registered").unwrap_or(false);
                     let my_id = auth.session.get().map(|s| s.user_id).unwrap_or_default();
-                    let can_delete = is_admin() || (ev.organizer_id == my_id && ev.status == "pending");
-                    let is_approved = ev.status == "approved";
+                    let can_delete = is_admin() || (ev.organizer_id == my_id && matches!(ev.status.as_str(), "draft" | "pending_approval"));
+                    let is_approved = ev.status == "published" && ev.registration_enabled;
                     let ev_cat_label = ev.category_label();
                     let ev_org_label = format!("By {}", ev.organizer_name);
                     let ev_banner = ev.banner_url;
@@ -723,7 +731,7 @@ pub fn EventsPage() -> impl IntoView {
                 <div class="flex justify-end gap-2 pt-2">
                     <Button variant=ButtonVariant::Secondary on:click=move |_| create_open.set(false)>"Cancel"</Button>
                     <Button button_type="submit" loading=c_saving>
-                        {move || if is_admin() { "Publish Event" } else { "Submit for Approval" }}
+                        {move || if can_publish_directly() { "Publish Event" } else { "Submit Proposal for Approval" }}
                     </Button>
                 </div>
             </form>

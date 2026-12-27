@@ -82,7 +82,20 @@ SUPABASE_PUBLISHABLE_KEY=<your-publishable-or-anon-key>
 1. Open your Supabase project's **SQL Editor**.
 2. Run [`supabase/schema.sql`](supabase/schema.sql).
 3. Run [`supabase/rls.sql`](supabase/rls.sql).
-4. Under **Authentication → URL Configuration**, add your local dev URL (`http://127.0.0.1:8080`) and production Cloudflare Pages URL to **Redirect URLs**.
+4. Under **Authentication → URL Configuration**, add your local dev URL (`http://127.0.0.1:8080` or `8081`) and production Cloudflare Pages URL to **Redirect URLs**.
+5. *(Optional — bootstrap your first Admin account):* Register normally, then run this trusted command in the Supabase SQL Editor:
+
+```sql
+update public.profiles
+set role = 'admin', account_status = 'active', is_verified = true
+where email = 'YOUR_ADMIN_EMAIL@college.edu';
+```
+
+### Role-Based Interfaces (One Supabase Project & Database)
+
+- **`student_client`** (`/` · `/student/submit-notice`): Instant student access, profile & skills, event proposals, custom notice submissions (`Pending Approval` until admin approval), community, messaging.
+- **`teacher_client_side`** (`/teacher`): Starts unverified (`Pending Verification`), submits private institutional ID documents (`teacher-verification-docs`), unlocks **Verified Teacher** badge and direct publishing of official notices & events after admin approval.
+- **`admin_side`** (`/admin`): Highest moderation authority — user management (suspend/block/terminate/reactivate/mute chat), teacher verification queue with 120s signed private doc URLs, notice approval queue, event suspend/cancel/restore controls (auto-notifies registrants), audited single-message moderation review, platform-wide switches, and immutable `admin_audit_logs`.
 
 ### 5. Run Locally
 

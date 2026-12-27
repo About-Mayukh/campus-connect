@@ -59,10 +59,15 @@ pub fn LoginPage() -> impl IntoView {
         spawn_local(async move {
             match supabase::sign_in(&email_val, &pass_val).await {
                 Ok(session) => {
+                    let dest = match session.profile.as_ref() {
+                        Some(p) if p.is_admin() => "/admin",
+                        Some(p) if p.is_teacher() => "/teacher",
+                        _ => "/",
+                    };
                     auth.db_error.set(session.profile_warning.clone());
                     auth.session.set(Some(session));
                     toast.success("Welcome back to Campus Connect.");
-                    nav("/", Default::default());
+                    nav(dest, Default::default());
                 }
                 Err(msg) => error.set(Some(msg)),
             }
@@ -165,6 +170,7 @@ pub fn RegisterPage() -> impl IntoView {
 
     let full_name = RwSignal::new(String::new());
     let email = RwSignal::new(String::new());
+    let role = RwSignal::new("student".to_string());
     let department = RwSignal::new(DEPARTMENTS[0].to_string());
     let academic_year = RwSignal::new(ACADEMIC_YEARS[0].to_string());
     let password = RwSignal::new(String::new());
@@ -180,6 +186,7 @@ pub fn RegisterPage() -> impl IntoView {
         let email_val = email.get().trim().to_string();
         let dept_val = department.get();
         let year_val = academic_year.get();
+        let role_val = role.get();
         let pass_val = password.get();
         let confirm_val = confirm_password.get();
 
@@ -206,12 +213,17 @@ pub fn RegisterPage() -> impl IntoView {
         let nav = navigate.clone();
 
         spawn_local(async move {
-            match supabase::sign_up(&name_val, &email_val, &pass_val, &dept_val, &year_val).await {
+            match supabase::sign_up(&name_val, &email_val, &pass_val, &dept_val, &year_val, &role_val).await {
                 Ok(res) => {
                     if res.has_session {
+                        let dest = if role_val == "teacher" { "/teacher" } else { "/profile" };
                         auth.refresh();
-                        toast.success("Account created! Welcome to Campus Connect.");
-                        nav("/profile", Default::default());
+                        toast.success(if role_val == "teacher" {
+                            "Teacher account created! Submit verification to unlock publishing."
+                        } else {
+                            "Account created! Welcome to Campus Connect."
+                        });
+                        nav(dest, Default::default());
                     } else if res.needs_email_verification {
                         success.set(Some(format!(
                             "Account created for {}. Please check your inbox and verify your email before signing in.",
@@ -247,6 +259,29 @@ pub fn RegisterPage() -> impl IntoView {
                         {move || success.get().unwrap_or_default()}
                     </Alert>
                 </Show>
+
+                <FormField label="Account Type" id="reg-role">
+                    <div class="grid grid-cols-2 gap-2">
+                        <button
+                            type="button"
+                            on:click=move |_| role.set("student".to_string())
+                            class=move || if role.get() == "student" {
+                                "rounded-lg border-2 border-[#172554] bg-[#172554]/5 px-3 py-2 text-sm font-semibold text-[#172554] cursor-pointer"
+                            } else {
+                                "rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm font-medium text-[#64748B] cursor-pointer"
+                            }
+                        >"Student"</button>
+                        <button
+                            type="button"
+                            on:click=move |_| role.set("teacher".to_string())
+                            class=move || if role.get() == "teacher" {
+                                "rounded-lg border-2 border-[#172554] bg-[#172554]/5 px-3 py-2 text-sm font-semibold text-[#172554] cursor-pointer"
+                            } else {
+                                "rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm font-medium text-[#64748B] cursor-pointer"
+                            }
+                        >"Teacher"</button>
+                    </div>
+                </FormField>
 
                 <FormField label="Full Name" id="reg-name">
                     <input
@@ -329,7 +364,11 @@ pub fn RegisterPage() -> impl IntoView {
                 </FormField>
 
                 <p class="text-xs text-[#64748B]">
-                    "All new accounts start with the Student role. Club Admin, Faculty, and Admin roles are assigned only by trusted administrators."
+                    {move || if role.get() == "teacher" {
+                        "Teacher accounts start unverified (Pending Verification). An administrator must verify your institutional identity before you can publish official notices or events."
+                    } else {
+                        "Student accounts get immediate access. Admin accounts cannot be self-registered."
+                    }}
                 </p>
 
                 <Button

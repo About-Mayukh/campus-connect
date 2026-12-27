@@ -9,7 +9,7 @@ use crate::components::icons::Icon;
 use crate::components::toast::use_toast;
 use crate::components::ui::{
     Alert, AlertTone, Badge, BadgeTone, Button, ButtonVariant, Card, EmptyState, FormField, Modal,
-    PageHeader, Spinner, INPUT_CLASS,
+    PageHeader, Spinner, VerifiedTeacherBadge, INPUT_CLASS,
 };
 use crate::models::{notice_category_label, Notice};
 use crate::supabase;
@@ -75,7 +75,7 @@ pub fn NoticesPage() -> impl IntoView {
         loading.set(true);
         error.set(None);
         spawn_local(async move {
-            match supabase::list_notices(&cat, &q).await {
+            match supabase::list_notices(&cat, &q, false).await {
                 Ok(list) => notices.set(list),
                 Err(err) => error.set(Some(err)),
             }
@@ -127,6 +127,8 @@ pub fn NoticesPage() -> impl IntoView {
             "title": title,
             "content": content,
             "category": n_cat.get(),
+            "notice_type": "official",
+            "approval_status": "approved",
             "is_pinned": n_pinned.get(),
             "attachment_url": n_pdf_url.get(),
             "attachment_name": n_pdf_name.get(),
@@ -264,6 +266,7 @@ pub fn NoticesPage() -> impl IntoView {
                                 let n_att_url = n.attachment_url;
                                 let n_att_name = n.attachment_name;
                                 let author_label = n.author.as_ref().map(|a| a.full_name.clone());
+                                let author_verified_teacher = n.author.as_ref().map(|a| a.is_verified_teacher()).unwrap_or(false);
                                 let author_verified = n.author.as_ref().map(|a| a.is_verified).unwrap_or(false);
                                 view! {
                                     <Card class=if is_pinned { "border-l-4 border-l-[#172554]" } else { "" }>
@@ -319,7 +322,9 @@ pub fn NoticesPage() -> impl IntoView {
                                                         None => "Official Campus Notice".to_string(),
                                                     }}
                                                 </span>
-                                                {if author_verified {
+                                                {if author_verified_teacher {
+                                                    view! { <VerifiedTeacherBadge /> }.into_any()
+                                                } else if author_verified {
                                                     view! { <Badge tone=BadgeTone::Success>"Verified Author"</Badge> }.into_any()
                                                 } else {
                                                     view! { <span></span> }.into_any()

@@ -1,8 +1,15 @@
 // Minimal JS interoperability layer between Rust/Leptos (WASM) and @supabase/supabase-js.
-// Keeps all UI, validation, and application logic in Rust.
+// Keeps all UI, validation, and application logic in Rust; DB enforces all RBAC permissions.
 (function () {
   const cfg = window.__CAMPUS_CONNECT_CONFIG__ || {};
   let client = null;
+
+  const PROFILE_COLS =
+    "id, full_name, email, department, academic_year, bio, avatar_url, interests, collaboration_available, role, account_status, teacher_verification_status, is_verified, is_suspended, created_at";
+  const EVENT_COLS =
+    "id, title, description, category, event_date, start_time, end_time, venue, organizer_id, organizer_name, banner_url, registration_deadline, max_participants, registration_enabled, status, moderation_reason, created_at";
+  const NOTICE_COLS =
+    "id, title, content, category, notice_type, approval_status, moderation_note, is_pinned, attachment_url, attachment_name, author_id, published_at, author:profiles!author_id(full_name, role, teacher_verification_status, is_verified)";
 
   function ensureClient() {
     if (client) return client;
@@ -38,28 +45,14 @@
 
   async function fetchProfileForUser(sb, user) {
     if (!user) return null;
-    const { data, error } = await sb
-      .from("profiles")
-      .select(
-        "id, full_name, email, department, academic_year, bio, avatar_url, interests, collaboration_available, role, is_verified, is_suspended, created_at"
-      )
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (error) {
-      // Surface missing-table setup guidance clearly
-      throw error;
-    }
+    const { data, error } = await sb.from("profiles").select(PROFILE_COLS).eq("id", user.id).maybeSingle();
+    if (error) throw error;
     return data;
   }
 
   window.CampusSupabase = {
     isConfigured() {
       return Boolean(cfg.supabaseUrl && cfg.supabasePublishableKey);
-    },
-
-    getProjectUrl() {
-      return cfg.supabaseUrl || "";
     },
 
     async getCurrentSession() {
@@ -78,7 +71,6 @@
         } catch (profileErr) {
           profileWarning = profileErr.message || String(profileErr);
         }
-
         return ok({
           user_id: user.id,
           email: user.email || "",
@@ -91,9 +83,11 @@
       }
     },
 
-    async signUp(fullName, email, password, department, academicYear) {
+    // Only allows requesting 'student' or 'teacher' (DB trigger rejects/downgrades anything else).
+    async signUp(fullName, email, password, department, academicYear, requestedRole) {
       try {
         const sb = ensureClient();
+        const safeRole = requestedRole === "teacher" ? "teacher" : "student";
         const { data, error } = await sb.auth.signUp({
           email,
           password,
@@ -103,6 +97,7 @@
               full_name: fullName,
               department,
               academic_year: academicYear,
+              role: safeRole,
             },
           },
         });
@@ -111,35 +106,11 @@
         const user = data?.user || null;
         const session = data?.session || null;
         let profile = null;
-
         if (session && user) {
-          // Ensure profile exists even if DB trigger hasn't settled yet
           try {
             profile = await fetchProfileForUser(sb, user);
-            if (!profile) {
-              const { data: created } = await sb
-                .from("profiles")
-                .upsert(
-                  {
-                    id: user.id,
-                    full_name: fullName,
-                    email: user.email || email,
-                    department,
-                    academic_year: academicYear,
-                  },
-                  { onConflict: "id" }
-                )
-                .select(
-                  "id, full_name, email, department, academic_year, bio, avatar_url, interests, collaboration_available, role, is_verified, is_suspended, created_at"
-                )
-                .maybeSingle();
-              profile = created || null;
-            }
-          } catch (_) {
-            // Surface safely on next session refresh if schema isn't applied yet
-          }
+          } catch (_) {}
         }
-
         return ok({
           has_session: Boolean(session),
           needs_email_verification: Boolean(user && !session),
@@ -168,9 +139,10 @@
           profileWarning = profileErr.message || String(profileErr);
         }
 
-        if (profile && profile.is_suspended) {
+        // Terminated accounts cannot stay logged in; suspended/blocked see status screen.
+        if (profile && profile.account_status === "terminated") {
           await sb.auth.signOut();
-          return fail(new Error("This account has been suspended. Please contact a campus administrator."));
+          return fail(new Error("This account has been permanently terminated by an administrator."));
         }
 
         return ok({
@@ -226,9 +198,7 @@
         const { error } = await sb.auth.resend({
           type: "signup",
           email,
-          options: {
-            emailRedirectTo: `${window.location.origin}/auth/login`,
-          },
+          options: { emailRedirectTo: `${window.location.origin}/auth/login` },
         });
         if (error) return fail(error);
         return ok(true);
@@ -237,18 +207,7 @@
       }
     },
 
-    async healthCheck() {
-      try {
-        const sb = ensureClient();
-        const { error } = await sb.from("notices").select("id", { head: true, count: "exact" });
-        if (error) return fail(error);
-        return ok(true);
-      } catch (e) {
-        return fail(e);
-      }
-    },
-
-    // --- Storage upload helper (client-side validation + scoped to <uid>/...) ---
+    // --- Storage uploads (public buckets return URL; private bucket returns storage path) ---
     async uploadFile(bucket, file, allowedTypesCsv, maxBytes) {
       try {
         const sb = ensureClient();
@@ -259,29 +218,54 @@
 
         const allowed = allowedTypesCsv.split(",").map((s) => s.trim()).filter(Boolean);
         if (allowed.length && !allowed.includes(file.type)) {
-          return fail(new Error(`Invalid file type (${file.type || "unknown"}). Allowed: ${allowed.join(", ")}.`));
+          return fail(new Error(`Invalid file type (${file.type || "unknown"}).`));
         }
         if (file.size > maxBytes) {
           const mb = (maxBytes / (1024 * 1024)).toFixed(0);
           return fail(new Error(`File is too large. Maximum size is ${mb} MB.`));
         }
-
-        const safeName = String(file.name || "file")
-          .replace(/[^a-zA-Z0-9._-]/g, "_")
-          .slice(-60);
+        const safeName = String(file.name || "file").replace(/[^a-zA-Z0-9._-]/g, "_").slice(-60);
         const path = `${user.id}/${Date.now()}_${safeName}`;
 
         const { error: uploadErr } = await sb.storage
           .from(bucket)
-          .upload(path, file, {
-            cacheControl: "3600",
-            upsert: true,
-            contentType: file.type,
-          });
+          .upload(path, file, { cacheControl: "3600", upsert: true, contentType: file.type });
         if (uploadErr) return fail(uploadErr);
 
+        if (bucket === "teacher-verification-docs") {
+          return ok(path); // Private bucket — never return a public URL
+        }
         const { data } = sb.storage.from(bucket).getPublicUrl(path);
         return ok(data?.publicUrl || "");
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async getSignedPrivateDocUrl(path) {
+      try {
+        const sb = ensureClient();
+        const { data, error } = await sb.storage
+          .from("teacher-verification-docs")
+          .createSignedUrl(path, 120);
+        if (error) return fail(error);
+        return ok(data?.signedUrl || "");
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    // --- Platform Settings ---
+    async getPlatformSettings() {
+      try {
+        const sb = ensureClient();
+        const { data, error } = await sb
+          .from("platform_settings")
+          .select("student_custom_notices_enabled, official_notice_publishing_enabled, event_publishing_enabled, messaging_enabled, updated_at")
+          .eq("id", 1)
+          .maybeSingle();
+        if (error) return fail(error);
+        return ok(data);
       } catch (e) {
         return fail(e);
       }
@@ -295,26 +279,21 @@
         const user = sessionData?.session?.user;
         if (!user) return fail(new Error("Please sign in to update your profile."));
 
-        const interests = JSON.parse(interestsJson || "[]");
         const payload = {
           full_name: fullName,
           department,
           academic_year: academicYear,
           bio,
-          interests,
+          interests: JSON.parse(interestsJson || "[]"),
           collaboration_available: Boolean(collaborationAvailable),
         };
-        if (avatarUrl) {
-          payload.avatar_url = avatarUrl;
-        }
+        if (avatarUrl) payload.avatar_url = avatarUrl;
 
         const { data, error } = await sb
           .from("profiles")
           .update(payload)
           .eq("id", user.id)
-          .select(
-            "id, full_name, email, department, academic_year, bio, avatar_url, interests, collaboration_available, role, is_verified, is_suspended, created_at"
-          )
+          .select(PROFILE_COLS)
           .single();
         if (error) return fail(error);
         return ok(data);
@@ -329,12 +308,58 @@
         const { data, error } = await sb
           .from("profiles")
           .select(
-            "id, full_name, department, academic_year, bio, avatar_url, interests, collaboration_available, role, is_verified, is_suspended, created_at"
+            "id, full_name, department, academic_year, bio, avatar_url, interests, collaboration_available, role, account_status, teacher_verification_status, is_verified, is_suspended, created_at"
           )
           .eq("id", profileId)
           .maybeSingle();
         if (error) return fail(error);
         return ok(data);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    // --- Teacher Verification ---
+    async submitTeacherVerification(institutionName, department, employeeIdNote, documentPath) {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return fail(new Error("Please sign in first."));
+
+        const { data, error } = await sb
+          .from("teacher_verification_requests")
+          .insert({
+            teacher_id: user.id,
+            institution_name: institutionName,
+            department,
+            employee_id_note: employeeIdNote || "",
+            document_path: documentPath || null,
+            status: "pending",
+          })
+          .select("id, teacher_id, institution_name, department, employee_id_note, document_path, status, admin_note, created_at")
+          .single();
+        if (error) return fail(error);
+        return ok(data);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async listMyTeacherVerificationRequests() {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return ok([]);
+
+        const { data, error } = await sb
+          .from("teacher_verification_requests")
+          .select("id, teacher_id, institution_name, department, employee_id_note, document_path, status, admin_note, created_at")
+          .eq("teacher_id", user.id)
+          .order("created_at", { ascending: false });
+        if (error) return fail(error);
+        return ok(data || []);
       } catch (e) {
         return fail(e);
       }
@@ -362,14 +387,9 @@
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return fail(new Error("Please sign in to add skills."));
-
         const { data, error } = await sb
           .from("skills")
-          .insert({
-            user_id: user.id,
-            skill_name: skillName.trim(),
-            proficiency,
-          })
+          .insert({ user_id: user.id, skill_name: skillName.trim(), proficiency })
           .select("id, user_id, skill_name, proficiency, created_at")
           .single();
         if (error) return fail(error);
@@ -394,13 +414,7 @@
     async listEvents(category, searchQuery, onlyMine) {
       try {
         const sb = ensureClient();
-        let q = sb
-          .from("events")
-          .select(
-            "id, title, description, category, event_date, start_time, end_time, venue, organizer_id, organizer_name, banner_url, registration_deadline, max_participants, status, created_at"
-          )
-          .order("event_date", { ascending: true })
-          .limit(60);
+        let q = sb.from("events").select(EVENT_COLS).order("event_date", { ascending: true }).limit(60);
 
         if (onlyMine) {
           const { data: sessionData } = await sb.auth.getSession();
@@ -408,12 +422,10 @@
           if (!user) return ok([]);
           q = q.eq("organizer_id", user.id);
         } else {
-          q = q.eq("status", "approved");
+          q = q.in("status", ["published", "completed"]);
         }
 
-        if (category && category !== "all") {
-          q = q.eq("category", category);
-        }
+        if (category && category !== "all") q = q.eq("category", category);
         const trimmed = (searchQuery || "").trim();
         if (trimmed) {
           const pattern = `%${trimmed.replace(/[%_]/g, "")}%`;
@@ -434,7 +446,6 @@
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return ok([]);
-
         const { data, error } = await sb
           .from("event_registrations")
           .select("id, event_id, user_id, status, is_saved, created_at")
@@ -452,13 +463,9 @@
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return fail(new Error("Please sign in to register for events."));
-
         const { data, error } = await sb
           .from("event_registrations")
-          .upsert(
-            { event_id: eventId, user_id: user.id, status: "registered" },
-            { onConflict: "event_id,user_id" }
-          )
+          .upsert({ event_id: eventId, user_id: user.id, status: "registered" }, { onConflict: "event_id,user_id" })
           .select("id, event_id, user_id, status, is_saved, created_at")
           .single();
         if (error) return fail(error);
@@ -474,7 +481,6 @@
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return fail(new Error("Please sign in first."));
-
         const { data, error } = await sb
           .from("event_registrations")
           .update({ status: "cancelled" })
@@ -498,7 +504,7 @@
 
         const { data: existing } = await sb
           .from("event_registrations")
-          .select("id, status")
+          .select("id")
           .eq("event_id", eventId)
           .eq("user_id", user.id)
           .maybeSingle();
@@ -513,15 +519,9 @@
           if (error) return fail(error);
           return ok(data);
         }
-
         const { data, error } = await sb
           .from("event_registrations")
-          .insert({
-            event_id: eventId,
-            user_id: user.id,
-            status: "cancelled",
-            is_saved: Boolean(isSaved),
-          })
+          .insert({ event_id: eventId, user_id: user.id, status: "cancelled", is_saved: Boolean(isSaved) })
           .select("id, event_id, user_id, status, is_saved, created_at")
           .single();
         if (error) return fail(error);
@@ -537,7 +537,6 @@
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return fail(new Error("Please sign in to create events."));
-
         const p = JSON.parse(payloadJson);
         const { data, error } = await sb
           .from("events")
@@ -554,11 +553,10 @@
             banner_url: p.banner_url || null,
             registration_deadline: p.registration_deadline || null,
             max_participants: p.max_participants || null,
-            status: p.status || "pending",
+            registration_enabled: p.registration_enabled !== false,
+            status: p.status || "pending_approval",
           })
-          .select(
-            "id, title, description, category, event_date, start_time, end_time, venue, organizer_id, organizer_name, banner_url, registration_deadline, max_participants, status, created_at"
-          )
+          .select(EVENT_COLS)
           .single();
         if (error) return fail(error);
         return ok(data);
@@ -579,21 +577,25 @@
     },
 
     // --- Notices ---
-    async listNotices(category, searchQuery) {
+    async listNotices(category, searchQuery, onlyMine) {
       try {
         const sb = ensureClient();
         let q = sb
           .from("notices")
-          .select(
-            "id, title, content, category, is_pinned, attachment_url, attachment_name, author_id, published_at, author:profiles!author_id(full_name, role, is_verified)"
-          )
+          .select(NOTICE_COLS)
           .order("is_pinned", { ascending: false })
           .order("published_at", { ascending: false })
-          .limit(60);
+          .limit(80);
 
-        if (category && category !== "all") {
-          q = q.eq("category", category);
+        if (onlyMine) {
+          const { data: sessionData } = await sb.auth.getSession();
+          const user = sessionData?.session?.user;
+          if (!user) return ok([]);
+          q = q.eq("author_id", user.id);
+        } else {
+          q = q.eq("approval_status", "approved");
         }
+        if (category && category !== "all") q = q.eq("category", category);
         const trimmed = (searchQuery || "").trim();
         if (trimmed) {
           const pattern = `%${trimmed.replace(/[%_]/g, "")}%`;
@@ -613,8 +615,7 @@
         const sb = ensureClient();
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
-        if (!user) return fail(new Error("Please sign in to publish notices."));
-
+        if (!user) return fail(new Error("Please sign in to submit notices."));
         const p = JSON.parse(payloadJson);
         const { data, error } = await sb
           .from("notices")
@@ -622,14 +623,14 @@
             title: p.title,
             content: p.content,
             category: p.category,
+            notice_type: p.notice_type || "student_custom",
+            approval_status: p.approval_status || "pending_approval",
             is_pinned: Boolean(p.is_pinned),
             attachment_url: p.attachment_url || null,
             attachment_name: p.attachment_name || null,
             author_id: user.id,
           })
-          .select(
-            "id, title, content, category, is_pinned, attachment_url, attachment_name, author_id, published_at, author:profiles!author_id(full_name, role, is_verified)"
-          )
+          .select(NOTICE_COLS)
           .single();
         if (error) return fail(error);
         return ok(data);
@@ -641,14 +642,9 @@
     async togglePinNotice(noticeId, isPinned) {
       try {
         const sb = ensureClient();
-        const { data, error } = await sb
-          .from("notices")
-          .update({ is_pinned: Boolean(isPinned) })
-          .eq("id", noticeId)
-          .select("id")
-          .single();
+        const { error } = await sb.from("notices").update({ is_pinned: Boolean(isPinned) }).eq("id", noticeId);
         if (error) return fail(error);
-        return ok(Boolean(data));
+        return ok(true);
       } catch (e) {
         return fail(e);
       }
@@ -665,30 +661,22 @@
       }
     },
 
-    // --- Phase 3: Lost & Found ---
+    // --- Lost & Found ---
     async listLostFound(reportType, statusFilter, searchQuery) {
       try {
         const sb = ensureClient();
         let q = sb
           .from("lost_found")
-          .select(
-            "id, item_name, item_category, report_type, description, photo_url, location, item_date, contact_method, status, reporter_id, created_at"
-          )
+          .select("id, item_name, item_category, report_type, description, photo_url, location, item_date, contact_method, status, reporter_id, created_at")
           .order("created_at", { ascending: false })
           .limit(60);
-
-        if (reportType && reportType !== "all") {
-          q = q.eq("report_type", reportType);
-        }
-        if (statusFilter && statusFilter !== "all") {
-          q = q.eq("status", statusFilter);
-        }
+        if (reportType && reportType !== "all") q = q.eq("report_type", reportType);
+        if (statusFilter && statusFilter !== "all") q = q.eq("status", statusFilter);
         const trimmed = (searchQuery || "").trim();
         if (trimmed) {
           const pattern = `%${trimmed.replace(/[%_]/g, "")}%`;
           q = q.or(`item_name.ilike.${pattern},description.ilike.${pattern},location.ilike.${pattern}`);
         }
-
         const { data, error } = await q;
         if (error) return fail(error);
         return ok(data || []);
@@ -702,8 +690,7 @@
         const sb = ensureClient();
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
-        if (!user) return fail(new Error("Please sign in to submit a Lost & Found report."));
-
+        if (!user) return fail(new Error("Please sign in to submit a report."));
         const p = JSON.parse(payloadJson);
         const { data, error } = await sb
           .from("lost_found")
@@ -718,9 +705,7 @@
             contact_method: p.contact_method || "Campus Connect Messages",
             reporter_id: user.id,
           })
-          .select(
-            "id, item_name, item_category, report_type, description, photo_url, location, item_date, contact_method, status, reporter_id, created_at"
-          )
+          .select("id, item_name, item_category, report_type, description, photo_url, location, item_date, contact_method, status, reporter_id, created_at")
           .single();
         if (error) return fail(error);
         return ok(data);
@@ -732,10 +717,7 @@
     async updateLostFoundStatus(itemId, status) {
       try {
         const sb = ensureClient();
-        const { error } = await sb
-          .from("lost_found")
-          .update({ status })
-          .eq("id", itemId);
+        const { error } = await sb.from("lost_found").update({ status }).eq("id", itemId);
         if (error) return fail(error);
         return ok(true);
       } catch (e) {
@@ -754,73 +736,56 @@
       }
     },
 
-    // --- Phase 3: Skill Finder ---
+    // --- Skill Finder ---
     async searchStudentsBySkill(skillQuery, department, academicYear) {
       try {
         const sb = ensureClient();
         let q = sb
           .from("profiles")
-          .select(
-            "id, full_name, department, academic_year, bio, avatar_url, collaboration_available, skills(id, user_id, skill_name, proficiency, created_at)"
-          )
-          .eq("is_suspended", false)
+          .select("id, full_name, department, academic_year, bio, avatar_url, collaboration_available, skills(id, user_id, skill_name, proficiency, created_at)")
+          .eq("account_status", "active")
           .order("full_name", { ascending: true })
           .limit(80);
-
-        if (department && department !== "all") {
-          q = q.eq("department", department);
-        }
-        if (academicYear && academicYear !== "all") {
-          q = q.eq("academic_year", academicYear);
-        }
-
+        if (department && department !== "all") q = q.eq("department", department);
+        if (academicYear && academicYear !== "all") q = q.eq("academic_year", academicYear);
         const { data, error } = await q;
         if (error) return fail(error);
-
         const needle = (skillQuery || "").trim().toLowerCase();
         const filtered = (data || []).filter((p) => {
           if (!needle) return true;
-          const inSkills = (p.skills || []).some((s) =>
-            String(s.skill_name || "").toLowerCase().includes(needle)
+          return (
+            (p.skills || []).some((s) => String(s.skill_name || "").toLowerCase().includes(needle)) ||
+            String(p.full_name || "").toLowerCase().includes(needle) ||
+            String(p.bio || "").toLowerCase().includes(needle)
           );
-          const inName = String(p.full_name || "").toLowerCase().includes(needle);
-          const inBio = String(p.bio || "").toLowerCase().includes(needle);
-          return inSkills || inName || inBio;
         });
-
         return ok(filtered);
       } catch (e) {
         return fail(e);
       }
     },
 
-    // --- Phase 3: Projects & Applications ---
+    // --- Projects ---
     async listProjects(category, searchQuery, onlyMine) {
       try {
         const sb = ensureClient();
         let q = sb
           .from("projects")
-          .select(
-            "id, title, description, category, required_skills, required_roles, available_positions, owner_id, application_deadline, status, created_at, owner:profiles!owner_id(full_name, department)"
-          )
+          .select("id, title, description, category, required_skills, required_roles, available_positions, owner_id, application_deadline, status, created_at, owner:profiles!owner_id(full_name, department)")
           .order("created_at", { ascending: false })
           .limit(60);
-
         if (onlyMine) {
           const { data: sessionData } = await sb.auth.getSession();
           const user = sessionData?.session?.user;
           if (!user) return ok([]);
           q = q.eq("owner_id", user.id);
         }
-        if (category && category !== "all") {
-          q = q.eq("category", category);
-        }
+        if (category && category !== "all") q = q.eq("category", category);
         const trimmed = (searchQuery || "").trim();
         if (trimmed) {
           const pattern = `%${trimmed.replace(/[%_]/g, "")}%`;
           q = q.or(`title.ilike.${pattern},description.ilike.${pattern}`);
         }
-
         const { data, error } = await q;
         if (error) return fail(error);
         return ok(data || []);
@@ -835,7 +800,6 @@
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return fail(new Error("Please sign in to create a project."));
-
         const p = JSON.parse(payloadJson);
         const { data, error } = await sb
           .from("projects")
@@ -850,9 +814,7 @@
             application_deadline: p.application_deadline || null,
             status: p.status || "open",
           })
-          .select(
-            "id, title, description, category, required_skills, required_roles, available_positions, owner_id, application_deadline, status, created_at, owner:profiles!owner_id(full_name, department)"
-          )
+          .select("id, title, description, category, required_skills, required_roles, available_positions, owner_id, application_deadline, status, created_at, owner:profiles!owner_id(full_name, department)")
           .single();
         if (error) return fail(error);
         return ok(data);
@@ -864,10 +826,7 @@
     async updateProjectStatus(projectId, status) {
       try {
         const sb = ensureClient();
-        const { error } = await sb
-          .from("projects")
-          .update({ status })
-          .eq("id", projectId);
+        const { error } = await sb.from("projects").update({ status }).eq("id", projectId);
         if (error) return fail(error);
         return ok(true);
       } catch (e) {
@@ -891,9 +850,7 @@
         const sb = ensureClient();
         const { data, error } = await sb
           .from("project_applications")
-          .select(
-            "id, project_id, applicant_id, role_applied, message, status, created_at, applicant:profiles!applicant_id(full_name, department, academic_year)"
-          )
+          .select("id, project_id, applicant_id, role_applied, message, status, created_at, applicant:profiles!applicant_id(full_name, department, academic_year)")
           .eq("project_id", projectId)
           .order("created_at", { ascending: false });
         if (error) return fail(error);
@@ -909,12 +866,9 @@
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return ok([]);
-
         const { data, error } = await sb
           .from("project_applications")
-          .select(
-            "id, project_id, applicant_id, role_applied, message, status, created_at, applicant:profiles!applicant_id(full_name, department, academic_year)"
-          )
+          .select("id, project_id, applicant_id, role_applied, message, status, created_at, applicant:profiles!applicant_id(full_name, department, academic_year)")
           .eq("applicant_id", user.id)
           .order("created_at", { ascending: false });
         if (error) return fail(error);
@@ -930,19 +884,10 @@
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return fail(new Error("Please sign in to apply to projects."));
-
         const { data, error } = await sb
           .from("project_applications")
-          .insert({
-            project_id: projectId,
-            applicant_id: user.id,
-            role_applied: roleApplied || "",
-            message: message || "",
-            status: "pending",
-          })
-          .select(
-            "id, project_id, applicant_id, role_applied, message, status, created_at, applicant:profiles!applicant_id(full_name, department, academic_year)"
-          )
+          .insert({ project_id: projectId, applicant_id: user.id, role_applied: roleApplied || "", message: message || "", status: "pending" })
+          .select("id, project_id, applicant_id, role_applied, message, status, created_at, applicant:profiles!applicant_id(full_name, department, academic_year)")
           .single();
         if (error) return fail(error);
         return ok(data);
@@ -954,10 +899,7 @@
     async updateApplicationStatus(applicationId, status) {
       try {
         const sb = ensureClient();
-        const { error } = await sb
-          .from("project_applications")
-          .update({ status })
-          .eq("id", applicationId);
+        const { error } = await sb.from("project_applications").update({ status }).eq("id", applicationId);
         if (error) return fail(error);
         return ok(true);
       } catch (e) {
@@ -965,14 +907,13 @@
       }
     },
 
-    // --- Reports (Moderation) ---
+    // --- Reports ---
     async submitReport(targetType, targetId, reason, details) {
       try {
         const sb = ensureClient();
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return fail(new Error("Please sign in to report content."));
-
         const { error } = await sb.from("reports").insert({
           reporter_id: user.id,
           target_type: targetType,
@@ -988,19 +929,16 @@
       }
     },
 
-    // --- Phase 4: Connections, Conversations, Messages & Notifications ---
+    // --- Connections, Messages & Notifications ---
     async listConnectionRequests() {
       try {
         const sb = ensureClient();
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return ok([]);
-
         const { data, error } = await sb
           .from("connection_requests")
-          .select(
-            "id, sender_id, receiver_id, message, status, created_at, sender:profiles!sender_id(id, full_name, department, academic_year, avatar_url), receiver:profiles!receiver_id(id, full_name, department, academic_year, avatar_url)"
-          )
+          .select("id, sender_id, receiver_id, message, status, created_at, sender:profiles!sender_id(id, full_name, department, academic_year, avatar_url), receiver:profiles!receiver_id(id, full_name, department, academic_year, avatar_url)")
           .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
           .order("updated_at", { ascending: false });
         if (error) return fail(error);
@@ -1015,16 +953,10 @@
         const sb = ensureClient();
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
-        if (!user) return fail(new Error("Please sign in to connect with students."));
-
+        if (!user) return fail(new Error("Please sign in first."));
         const { data, error } = await sb
           .from("connection_requests")
-          .insert({
-            sender_id: user.id,
-            receiver_id: receiverId,
-            message: message || "",
-            status: "pending",
-          })
+          .insert({ sender_id: user.id, receiver_id: receiverId, message: message || "", status: "pending" })
           .select("id")
           .single();
         if (error) return fail(error);
@@ -1037,10 +969,7 @@
     async respondConnectionRequest(requestId, status) {
       try {
         const sb = ensureClient();
-        const { error } = await sb
-          .from("connection_requests")
-          .update({ status })
-          .eq("id", requestId);
+        const { error } = await sb.from("connection_requests").update({ status }).eq("id", requestId);
         if (error) return fail(error);
         return ok(true);
       } catch (e) {
@@ -1051,10 +980,7 @@
     async cancelConnectionRequest(requestId) {
       try {
         const sb = ensureClient();
-        const { error } = await sb
-          .from("connection_requests")
-          .delete()
-          .eq("id", requestId);
+        const { error } = await sb.from("connection_requests").delete().eq("id", requestId);
         if (error) return fail(error);
         return ok(true);
       } catch (e) {
@@ -1065,9 +991,7 @@
     async openConversationWith(otherUserId) {
       try {
         const sb = ensureClient();
-        const { data, error } = await sb.rpc("get_or_create_conversation", {
-          p_other_user_id: otherUserId,
-        });
+        const { data, error } = await sb.rpc("get_or_create_conversation", { p_other_user_id: otherUserId });
         if (error) return fail(error);
         return ok(String(data || ""));
       } catch (e) {
@@ -1081,13 +1005,11 @@
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return ok([]);
-
         const { data: myMems, error: memErr } = await sb
           .from("conversation_members")
           .select("conversation_id")
           .eq("user_id", user.id);
         if (memErr) return fail(memErr);
-
         const convIds = (myMems || []).map((m) => m.conversation_id);
         if (!convIds.length) return ok([]);
 
@@ -1100,16 +1022,11 @@
 
         const { data: otherMems } = await sb
           .from("conversation_members")
-          .select(
-            "conversation_id, user:profiles!user_id(id, full_name, department, academic_year, avatar_url)"
-          )
+          .select("conversation_id, user:profiles!user_id(id, full_name, department, academic_year, avatar_url)")
           .in("conversation_id", convIds)
           .neq("user_id", user.id);
-
         const otherByConv = {};
-        for (const m of otherMems || []) {
-          otherByConv[m.conversation_id] = m.user || null;
-        }
+        for (const m of otherMems || []) otherByConv[m.conversation_id] = m.user || null;
 
         const results = [];
         for (const c of convs || []) {
@@ -1154,14 +1071,9 @@
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return fail(new Error("Please sign in to send messages."));
-
         const { data, error } = await sb
           .from("messages")
-          .insert({
-            conversation_id: conversationId,
-            sender_id: user.id,
-            content: content.trim(),
-          })
+          .insert({ conversation_id: conversationId, sender_id: user.id, content: content.trim() })
           .select("id, conversation_id, sender_id, content, created_at")
           .single();
         if (error) return fail(error);
@@ -1177,7 +1089,6 @@
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return ok([]);
-
         const { data, error } = await sb
           .from("notifications")
           .select("id, user_id, notification_type, title, body, link_url, is_read, created_at")
@@ -1194,10 +1105,7 @@
     async markNotificationRead(notificationId) {
       try {
         const sb = ensureClient();
-        const { error } = await sb
-          .from("notifications")
-          .update({ is_read: true })
-          .eq("id", notificationId);
+        const { error } = await sb.from("notifications").update({ is_read: true }).eq("id", notificationId);
         if (error) return fail(error);
         return ok(true);
       } catch (e) {
@@ -1211,12 +1119,7 @@
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return ok(true);
-
-        const { error } = await sb
-          .from("notifications")
-          .update({ is_read: true })
-          .eq("user_id", user.id)
-          .eq("is_read", false);
+        const { error } = await sb.from("notifications").update({ is_read: true }).eq("user_id", user.id).eq("is_read", false);
         if (error) return fail(error);
         return ok(true);
       } catch (e) {
@@ -1230,7 +1133,6 @@
         const { data: sessionData } = await sb.auth.getSession();
         const user = sessionData?.session?.user;
         if (!user) return ok(0);
-
         const { count, error } = await sb
           .from("notifications")
           .select("id", { head: true, count: "exact" })
@@ -1243,50 +1145,47 @@
       }
     },
 
-    // --- Phase 5: Admin Dashboard (strictly enforced by PostgreSQL RLS) ---
+    // --- Admin RPCs & Queues (ALL security-enforced in PostgreSQL) ---
     async getAdminStats() {
       try {
         const sb = ensureClient();
-        const [p, ev, pev, n, lf, app, rep] = await Promise.all([
-          sb.from("profiles").select("id", { head: true, count: "exact" }),
-          sb.from("events").select("id", { head: true, count: "exact" }),
-          sb.from("events").select("id", { head: true, count: "exact" }).eq("status", "pending"),
-          sb.from("notices").select("id", { head: true, count: "exact" }),
-          sb.from("lost_found").select("id", { head: true, count: "exact" }),
-          sb.from("project_applications").select("id", { head: true, count: "exact" }),
+        const [st, te, vte, ptv, sbk, psn, pev, penev, rep] = await Promise.all([
+          sb.from("profiles").select("id", { head: true, count: "exact" }).eq("role", "student"),
+          sb.from("profiles").select("id", { head: true, count: "exact" }).in("role", ["teacher", "faculty"]),
+          sb.from("profiles").select("id", { head: true, count: "exact" }).eq("teacher_verification_status", "verified"),
+          sb.from("teacher_verification_requests").select("id", { head: true, count: "exact" }).eq("status", "pending"),
+          sb.from("profiles").select("id", { head: true, count: "exact" }).neq("account_status", "active"),
+          sb.from("notices").select("id", { head: true, count: "exact" }).eq("approval_status", "pending_approval"),
+          sb.from("events").select("id", { head: true, count: "exact" }).eq("status", "published"),
+          sb.from("events").select("id", { head: true, count: "exact" }).eq("status", "pending_approval"),
           sb.from("reports").select("id", { head: true, count: "exact" }).eq("status", "pending"),
         ]);
         return ok({
-          profiles_count: p.count || 0,
-          events_count: ev.count || 0,
-          pending_events_count: pev.count || 0,
-          notices_count: n.count || 0,
-          lost_found_count: lf.count || 0,
-          applications_count: app.count || 0,
-          pending_reports_count: rep.count || 0,
+          total_students: st.count || 0,
+          total_teachers: te.count || 0,
+          verified_teachers: vte.count || 0,
+          pending_teacher_requests: ptv.count || 0,
+          suspended_blocked_count: sbk.count || 0,
+          pending_student_notices: psn.count || 0,
+          published_events: pev.count || 0,
+          pending_events: penev.count || 0,
+          pending_reports: rep.count || 0,
         });
       } catch (e) {
         return fail(e);
       }
     },
 
-    async adminListUsers(searchQuery) {
+    async adminListUsers(searchQuery, roleFilter) {
       try {
         const sb = ensureClient();
-        let q = sb
-          .from("profiles")
-          .select(
-            "id, full_name, email, department, academic_year, bio, avatar_url, interests, collaboration_available, role, is_verified, is_suspended, created_at"
-          )
-          .order("created_at", { ascending: false })
-          .limit(100);
-
+        let q = sb.from("profiles").select(PROFILE_COLS).order("created_at", { ascending: false }).limit(120);
+        if (roleFilter && roleFilter !== "all") q = q.eq("role", roleFilter);
         const trimmed = (searchQuery || "").trim();
         if (trimmed) {
           const pattern = `%${trimmed.replace(/[%_]/g, "")}%`;
           q = q.or(`full_name.ilike.${pattern},email.ilike.${pattern},department.ilike.${pattern}`);
         }
-
         const { data, error } = await q;
         if (error) return fail(error);
         return ok(data || []);
@@ -1295,17 +1194,92 @@
       }
     },
 
-    async adminUpdateUser(userId, role, isVerified, isSuspended) {
+    async adminSetAccountStatus(userId, status, reason, expiresAt) {
       try {
         const sb = ensureClient();
-        const { error } = await sb
-          .from("profiles")
-          .update({
-            role,
-            is_verified: Boolean(isVerified),
-            is_suspended: Boolean(isSuspended),
-          })
-          .eq("id", userId);
+        const { error } = await sb.rpc("admin_set_account_status", {
+          p_user_id: userId,
+          p_status: status,
+          p_reason: reason || "Updated by admin",
+          p_expires_at: expiresAt || null,
+        });
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminSetMessagingRestriction(userId, suspend, reason) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb.rpc("admin_set_messaging_restriction", {
+          p_user_id: userId,
+          p_suspend: Boolean(suspend),
+          p_reason: reason || "",
+          p_expires_at: null,
+        });
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminListTeacherVerifications() {
+      try {
+        const sb = ensureClient();
+        const { data, error } = await sb
+          .from("teacher_verification_requests")
+          .select("id, teacher_id, institution_name, department, employee_id_note, document_path, status, admin_note, created_at, teacher:profiles!teacher_id(id, full_name, department, academic_year, avatar_url)")
+          .order("created_at", { ascending: false })
+          .limit(100);
+        if (error) return fail(error);
+        return ok(data || []);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminSetTeacherVerification(requestId, teacherId, status, reason) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb.rpc("admin_set_teacher_verification", {
+          p_request_id: requestId || null,
+          p_teacher_id: teacherId,
+          p_status: status,
+          p_reason: reason || "",
+        });
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminListAllNotices() {
+      try {
+        const sb = ensureClient();
+        const { data, error } = await sb
+          .from("notices")
+          .select(NOTICE_COLS)
+          .order("created_at", { ascending: false })
+          .limit(120);
+        if (error) return fail(error);
+        return ok(data || []);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminReviewNotice(noticeId, status, reason) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb.rpc("admin_review_notice", {
+          p_notice_id: noticeId,
+          p_status: status,
+          p_reason: reason || "",
+        });
         if (error) return fail(error);
         return ok(true);
       } catch (e) {
@@ -1316,13 +1290,7 @@
     async adminListAllEvents() {
       try {
         const sb = ensureClient();
-        const { data, error } = await sb
-          .from("events")
-          .select(
-            "id, title, description, category, event_date, start_time, end_time, venue, organizer_id, organizer_name, banner_url, registration_deadline, max_participants, status, created_at"
-          )
-          .order("created_at", { ascending: false })
-          .limit(100);
+        const { data, error } = await sb.from("events").select(EVENT_COLS).order("created_at", { ascending: false }).limit(120);
         if (error) return fail(error);
         return ok(data || []);
       } catch (e) {
@@ -1330,13 +1298,32 @@
       }
     },
 
-    async adminSetEventStatus(eventId, status) {
+    async adminModerateEvent(eventId, status, registrationEnabled, reason) {
       try {
         const sb = ensureClient();
-        const { error } = await sb
-          .from("events")
-          .update({ status })
-          .eq("id", eventId);
+        const { error } = await sb.rpc("admin_moderate_event", {
+          p_event_id: eventId,
+          p_status: status,
+          p_registration_enabled: Boolean(registrationEnabled),
+          p_reason: reason || "",
+        });
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminUpdatePlatformSettings(studentNotices, officialNotices, events, messaging, reason) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb.rpc("admin_update_platform_settings", {
+          p_student_notices: Boolean(studentNotices),
+          p_official_notices: Boolean(officialNotices),
+          p_events: Boolean(events),
+          p_messaging: Boolean(messaging),
+          p_reason: reason || "Updated platform controls",
+        });
         if (error) return fail(error);
         return ok(true);
       } catch (e) {
@@ -1349,9 +1336,7 @@
         const sb = ensureClient();
         const { data, error } = await sb
           .from("reports")
-          .select(
-            "id, reporter_id, target_type, target_id, reason, details, status, resolution_note, created_at"
-          )
+          .select("id, reporter_id, target_type, target_id, reason, details, status, resolution_note, created_at")
           .order("created_at", { ascending: false })
           .limit(100);
         if (error) return fail(error);
@@ -1368,14 +1353,39 @@
         const user = sessionData?.session?.user;
         const { error } = await sb
           .from("reports")
-          .update({
-            status,
-            resolution_note: resolutionNote || null,
-            reviewed_by: user?.id || null,
-          })
+          .update({ status, resolution_note: resolutionNote || null, reviewed_by: user?.id || null })
           .eq("id", reportId);
         if (error) return fail(error);
         return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminReviewReportedMessage(reportId, reason) {
+      try {
+        const sb = ensureClient();
+        const { data, error } = await sb.rpc("admin_review_reported_message", {
+          p_report_id: reportId,
+          p_reason: reason || "",
+        });
+        if (error) return fail(error);
+        return ok((data && data[0]) || null);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminListAuditLogs() {
+      try {
+        const sb = ensureClient();
+        const { data, error } = await sb
+          .from("admin_audit_logs")
+          .select("id, admin_id, action_type, target_user_id, target_content_type, target_content_id, reason, created_at")
+          .order("created_at", { ascending: false })
+          .limit(120);
+        if (error) return fail(error);
+        return ok(data || []);
       } catch (e) {
         return fail(e);
       }

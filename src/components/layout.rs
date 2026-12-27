@@ -6,19 +6,12 @@ use leptos_router::hooks::{use_location, use_navigate};
 use crate::auth::use_auth;
 use crate::components::icons::Icon;
 use crate::components::toast::use_toast;
-use crate::components::ui::{Alert, AlertTone, Badge, BadgeTone};
+use crate::components::ui::{Alert, AlertTone, Badge, BadgeTone, Button, ButtonVariant, Card, VerifiedTeacherBadge};
 use crate::supabase;
 
-const NAV_ITEMS: &[(&str, &str, &str)] = &[
-    ("/", "Home", "home"),
-    ("/events", "Events", "calendar"),
-    ("/community", "Community", "users"),
-    ("/messages", "Messages", "message"),
-    ("/profile", "Profile", "user"),
-];
-
 #[component]
-pub fn AppShell(children: Children) -> impl IntoView {
+pub fn AppShell(children: ChildrenFn) -> impl IntoView {
+    let children = StoredValue::new(children);
     let auth = use_auth();
     let toast = use_toast();
     let location = use_location();
@@ -55,6 +48,59 @@ pub fn AppShell(children: Children) -> impl IntoView {
         });
     });
 
+    // Separate navigation sets for the 3 role-specific interfaces
+    let nav_items = move || {
+        let profile = auth.session.get().and_then(|s| s.profile);
+        match profile {
+            Some(ref p) if p.is_admin() => vec![
+                ("/admin", "Admin Console", "shield"),
+                ("/events", "Events", "calendar"),
+                ("/notices", "Official Notices", "megaphone"),
+                ("/community", "Community", "users"),
+                ("/messages", "Messages", "message"),
+                ("/profile", "Profile", "user"),
+            ],
+            Some(ref p) if p.is_teacher() => vec![
+                ("/teacher", "Teacher Portal", "graduation-cap"),
+                ("/notices", "Official Notices", "megaphone"),
+                ("/events", "Events", "calendar"),
+                ("/community", "Community", "users"),
+                ("/messages", "Messages", "message"),
+                ("/profile", "Profile", "user"),
+            ],
+            _ => vec![
+                ("/", "Home", "home"),
+                ("/events", "Events", "calendar"),
+                ("/community", "Community", "users"),
+                ("/messages", "Messages", "message"),
+                ("/profile", "Profile", "user"),
+            ],
+        }
+    };
+
+    let mobile_items = [
+        ("/", "Home", "home"),
+        ("/events", "Events", "calendar"),
+        ("/community", "Community", "users"),
+        ("/messages", "Messages", "message"),
+        ("/profile", "Profile", "user"),
+    ];
+
+    let account_restricted = move || {
+        auth.session
+            .get()
+            .and_then(|s| s.profile)
+            .map(|p| !p.is_active_account())
+            .unwrap_or(false)
+    };
+
+    let interface_label = move || match auth.session.get().and_then(|s| s.profile) {
+        Some(ref p) if p.is_admin() => "Admin Side",
+        Some(ref p) if p.is_teacher() => "Teacher Client",
+        Some(_) => "Student Client",
+        None => "Campus Portal",
+    };
+
     view! {
         <div class="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col md:flex-row">
             // Desktop Sidebar
@@ -71,11 +117,14 @@ pub fn AppShell(children: Children) -> impl IntoView {
                     </div>
                 </div>
 
-                <nav class="flex-1 space-y-1 px-3 py-4" aria-label="Primary navigation">
-                    {NAV_ITEMS.iter().map(|(href, label, icon)| {
-                        let href = *href;
-                        let label = *label;
-                        let icon = *icon;
+                <div class="px-4 pt-3 pb-1">
+                    <span class="inline-flex items-center rounded-md bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                        {interface_label}
+                    </span>
+                </div>
+
+                <nav class="flex-1 space-y-1 px-3 py-2" aria-label="Primary navigation">
+                    {move || nav_items().into_iter().map(|(href, label, icon)| {
                         let is_active = move || {
                             let path = location.pathname.get();
                             if href == "/" {
@@ -112,50 +161,46 @@ pub fn AppShell(children: Children) -> impl IntoView {
                         }
                     }).collect_view()}
 
-                    <div class="pt-4 mt-4 border-t border-[#E2E8F0]">
-                        <p class="px-3.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                            "Campus Board"
-                        </p>
-                        <A
-                            href="/notices"
-                            attr:class=move || {
-                                let path = location.pathname.get();
-                                if path == "/notices" || path.starts_with("/notices/") {
-                                    "flex items-center gap-3 rounded-lg bg-[#172554] px-3.5 py-2.5 text-sm font-medium text-white shadow-sm"
-                                } else {
-                                    "flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
-                                }
-                            }
-                        >
-                            <Icon name="megaphone" class="w-5 h-5 shrink-0" />
-                            <span>"Official Notices"</span>
-                        </A>
-                    </div>
-
+                    // Student-specific secondary section
                     <Show when=move || {
-                        auth.session.get()
-                            .and_then(|s| s.profile)
-                            .map(|p| p.is_admin())
-                            .unwrap_or(false)
+                        auth.session.get().and_then(|s| s.profile)
+                            .map(|p| !p.is_admin() && !p.is_teacher())
+                            .unwrap_or(true)
                     }>
-                        <div class="pt-4 mt-4 border-t border-[#E2E8F0]">
-                            <p class="px-3.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                                "Administration"
+                        <div class="pt-4 mt-4 border-t border-[#E2E8F0] space-y-1">
+                            <p class="px-3.5 mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                                "Campus Board"
                             </p>
                             <A
-                                href="/admin"
+                                href="/notices"
                                 attr:class=move || {
                                     let path = location.pathname.get();
-                                    if path == "/admin" || path.starts_with("/admin/") {
-                                        "flex items-center gap-3 rounded-lg bg-[#2563EB] px-3.5 py-2.5 text-sm font-medium text-white shadow-sm"
+                                    if path == "/notices" {
+                                        "flex items-center gap-3 rounded-lg bg-[#172554] px-3.5 py-2.5 text-sm font-medium text-white shadow-sm"
                                     } else {
                                         "flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
                                     }
                                 }
                             >
-                                <Icon name="shield" class="w-5 h-5 shrink-0" />
-                                <span>"Admin Dashboard"</span>
+                                <Icon name="megaphone" class="w-5 h-5 shrink-0" />
+                                <span>"Official Notices"</span>
                             </A>
+                            <Show when=move || auth.session.get().is_some()>
+                                <A
+                                    href="/student/submit-notice"
+                                    attr:class=move || {
+                                        let path = location.pathname.get();
+                                        if path == "/student/submit-notice" {
+                                            "flex items-center gap-3 rounded-lg bg-[#172554] px-3.5 py-2.5 text-sm font-medium text-white shadow-sm"
+                                        } else {
+                                            "flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                                        }
+                                    }
+                                >
+                                    <Icon name="plus" class="w-5 h-5 shrink-0" />
+                                    <span>"Submit Custom Notice"</span>
+                                </A>
+                            </Show>
                         </div>
                     </Show>
                 </nav>
@@ -183,15 +228,21 @@ pub fn AppShell(children: Children) -> impl IntoView {
                     >
                         {move || {
                             let session = auth.session.get();
-                            let (name, email, role_label, initials) = match session {
+                            let (name, email, initials, is_ver_teacher, role_label) = match session {
                                 Some(s) => match s.profile {
-                                    Some(p) => (p.full_name.clone(), p.email.clone(), p.role_label(), p.initials()),
-                                    None => ("Student".to_string(), s.email, "Pending Setup", "ST".to_string()),
+                                    Some(p) => (
+                                        p.full_name.clone(),
+                                        p.email.clone(),
+                                        p.initials(),
+                                        p.is_verified_teacher(),
+                                        p.role_label(),
+                                    ),
+                                    None => ("User".to_string(), s.email, "CC".to_string(), false, "Pending Setup"),
                                 },
-                                None => ("Student".to_string(), String::new(), "Student", "ST".to_string()),
+                                None => ("User".to_string(), String::new(), "CC".to_string(), false, "Student"),
                             };
                             view! {
-                                <div class="flex items-center gap-3 mb-3">
+                                <div class="flex items-center gap-3 mb-2.5">
                                     <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#2563EB]/10 text-xs font-bold text-[#172554]">
                                         {initials}
                                     </div>
@@ -201,15 +252,19 @@ pub fn AppShell(children: Children) -> impl IntoView {
                                     </div>
                                 </div>
                                 <div class="flex items-center justify-between gap-2">
-                                    <Badge tone=BadgeTone::Blue>{role_label}</Badge>
+                                    {if is_ver_teacher {
+                                        view! { <VerifiedTeacherBadge /> }.into_any()
+                                    } else {
+                                        view! { <Badge tone=BadgeTone::Blue>{role_label}</Badge> }.into_any()
+                                    }}
                                     <button
                                         type="button"
                                         disabled=move || signing_out.get()
                                         on:click=move |_| on_sign_out.run(())
-                                        class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#64748B] hover:bg-slate-100 hover:text-rose-600 cursor-pointer"
+                                        class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[#64748B] hover:bg-slate-100 hover:text-rose-600 cursor-pointer"
                                     >
                                         <Icon name="log-out" class="w-4 h-4" />
-                                        <span>"Sign Out"</span>
+                                        <span>"Out"</span>
                                     </button>
                                 </div>
                             }
@@ -218,7 +273,7 @@ pub fn AppShell(children: Children) -> impl IntoView {
                 </div>
             </aside>
 
-            // Mobile Top Header
+            // Mobile Header
             <header class="md:hidden sticky top-0 z-30 flex items-center justify-between border-b border-[#E2E8F0] bg-white px-4 py-3">
                 <A href="/" attr:class="flex items-center gap-2.5">
                     <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-[#172554] text-white">
@@ -229,10 +284,7 @@ pub fn AppShell(children: Children) -> impl IntoView {
                 <Show
                     when=move || auth.session.get().is_some()
                     fallback=|| view! {
-                        <A
-                            href="/auth/login"
-                            attr:class="rounded-lg bg-[#172554] px-3 py-1.5 text-xs font-medium text-white"
-                        >
+                        <A href="/auth/login" attr:class="rounded-lg bg-[#172554] px-3 py-1.5 text-xs font-medium text-white">
                             "Sign In"
                         </A>
                     }
@@ -241,7 +293,7 @@ pub fn AppShell(children: Children) -> impl IntoView {
                         type="button"
                         disabled=move || signing_out.get()
                         on:click=move |_| on_sign_out.run(())
-                        class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#64748B] hover:bg-slate-100"
+                        class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#64748B]"
                     >
                         <Icon name="log-out" class="w-4 h-4" />
                         <span>"Logout"</span>
@@ -249,13 +301,13 @@ pub fn AppShell(children: Children) -> impl IntoView {
                 </Show>
             </header>
 
-            // Main Content
+            // Main Content (enforces Account Status Gate for Suspended/Blocked/Terminated users)
             <main class="flex-1 md:pl-64 pb-20 md:pb-8">
                 <div class="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
                     <Show when=move || !auth.configured.get()>
                         <div class="mb-5">
                             <Alert tone=AlertTone::Warning title="Supabase configuration missing">
-                                "Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to your .env file (see .env.example), then rebuild with Trunk."
+                                "Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to .env and rebuild with Trunk."
                             </Alert>
                         </div>
                     </Show>
@@ -263,34 +315,51 @@ pub fn AppShell(children: Children) -> impl IntoView {
                     <Show when=move || auth.db_error.get().is_some()>
                         <div class="mb-5">
                             <Alert tone=AlertTone::Warning title="Database setup check">
-                                <span class="break-words">
-                                    {move || auth.db_error.get().unwrap_or_default()}
-                                </span>
+                                <span class="break-words">{move || auth.db_error.get().unwrap_or_default()}</span>
                                 " Run supabase/schema.sql and supabase/rls.sql in your Supabase SQL Editor."
                             </Alert>
                         </div>
                     </Show>
 
-                    {children()}
+                    <Show
+                        when=move || !account_restricted()
+                        fallback=move || {
+                            let status = auth.session.get()
+                                .and_then(|s| s.profile)
+                                .map(|p| p.account_status)
+                                .unwrap_or_else(|| "suspended".to_string());
+                            view! {
+                                <Card class="mx-auto max-w-lg my-10 text-center space-y-4">
+                                    <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
+                                        <Icon name="alert-circle" class="w-6 h-6" />
+                                    </div>
+                                    <h1 class="text-xl font-bold text-[#0F172A]">
+                                        {format!("Account {}", status.to_uppercase())}
+                                    </h1>
+                                    <p class="text-sm text-[#475569]">
+                                        "Your Campus Connect account is currently restricted by an administrator. Publishing, messaging, event registration, and community interactions are disabled both in the interface and at the database RLS level."
+                                    </p>
+                                    <p class="text-xs text-[#64748B]">
+                                        "If you believe this was made in error, contact your college administration to submit an appeal."
+                                    </p>
+                                    <Button variant=ButtonVariant::Primary on:click=move |_| on_sign_out.run(())>
+                                        "Sign Out"
+                                    </Button>
+                                </Card>
+                            }
+                        }
+                    >
+                        {children.with_value(|c| c())}
+                    </Show>
                 </div>
             </main>
 
-            // Mobile Bottom Navigation Bar
-            <nav
-                class="md:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 border-t border-[#E2E8F0] bg-white"
-                aria-label="Mobile navigation"
-            >
-                {NAV_ITEMS.iter().map(|(href, label, icon)| {
-                    let href = *href;
-                    let label = *label;
-                    let icon = *icon;
+            // Mobile Bottom Navigation
+            <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 border-t border-[#E2E8F0] bg-white" aria-label="Mobile navigation">
+                {mobile_items.into_iter().map(|(href, label, icon)| {
                     let is_active = move || {
                         let path = location.pathname.get();
-                        if href == "/" {
-                            path == "/"
-                        } else {
-                            path == href || path.starts_with(&format!("{href}/"))
-                        }
+                        if href == "/" { path == "/" } else { path == href || path.starts_with(&format!("{href}/")) }
                     };
                     view! {
                         <A

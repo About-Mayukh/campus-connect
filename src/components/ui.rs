@@ -234,3 +234,47 @@ pub fn FormField(
 }
 
 pub const INPUT_CLASS: &str = "w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 focus:outline-none";
+
+/// Displays the official Verified Teacher badge (only rendered for admin-approved teachers).
+#[component]
+pub fn VerifiedTeacherBadge() -> impl IntoView {
+    view! {
+        <span class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+            <Icon name="check-circle" class="w-3.5 h-3.5 text-emerald-600" />
+            <span>"Verified Teacher"</span>
+        </span>
+    }
+}
+
+/// Reusable confirmation dialog for destructive or high-impact admin actions.
+#[component]
+pub fn ConfirmDialog(
+    open: RwSignal<bool>,
+    title: &'static str,
+    description: Signal<String>,
+    confirm_label: &'static str,
+    on_confirm: Callback<()>,
+) -> impl IntoView {
+    let reason = RwSignal::new(String::new());
+    view! {
+        <Modal open=open title=title>
+            <div class="space-y-4 text-sm">
+                <p class="text-[#475569]">{move || description.get()}</p>
+                <div class="flex justify-end gap-2 pt-2">
+                    <Button variant=ButtonVariant::Secondary on:click=move |_| {
+                        reason.set(String::new());
+                        open.set(false);
+                    }>
+                        "Cancel"
+                    </Button>
+                    <Button variant=ButtonVariant::Danger on:click=move |_| {
+                        open.set(false);
+                        on_confirm.run(());
+                    }>
+                        {confirm_label}
+                    </Button>
+                </div>
+            </div>
+        </Modal>
+    }
+}

@@ -10,7 +10,7 @@ use crate::components::icons::Icon;
 use crate::components::toast::use_toast;
 use crate::components::ui::{
     Alert, AlertTone, Badge, BadgeTone, Button, ButtonVariant, Card, EmptyState, FormField,
-    PageHeader, Spinner, INPUT_CLASS,
+    PageHeader, Spinner, VerifiedTeacherBadge, INPUT_CLASS,
 };
 use crate::models::{Profile, Skill, ACADEMIC_YEARS, DEPARTMENTS};
 use crate::supabase;
@@ -244,6 +244,7 @@ pub fn ProfilePage() -> impl IntoView {
                     let p_for_edit = p.clone();
                     let initials = p.initials();
                     let role_label = p.role_label();
+                    let is_ver_teacher = p.is_verified_teacher();
                     let is_verified = p.is_verified;
                     let collab = p.collaboration_available;
                     let full_name_disp = p.full_name.clone();
@@ -293,11 +294,15 @@ pub fn ProfilePage() -> impl IntoView {
                                     <div class="min-w-0 flex-1">
                                         <div class="flex flex-wrap items-center gap-2">
                                             <h2 class="text-xl font-bold text-[#0F172A]">{full_name_disp}</h2>
-                                            <Badge tone=BadgeTone::Blue>{role_label}</Badge>
-                                            {if is_verified {
+                                            {if is_ver_teacher {
+                                                view! { <VerifiedTeacherBadge /> }.into_any()
+                                            } else {
+                                                view! { <Badge tone=BadgeTone::Blue>{role_label}</Badge> }.into_any()
+                                            }}
+                                            {if is_verified && !is_ver_teacher {
                                                 view! { <Badge tone=BadgeTone::Success>"Verified"</Badge> }.into_any()
                                             } else {
-                                                view! { <Badge tone=BadgeTone::Warning>"Pending Verification"</Badge> }.into_any()
+                                                view! { <span></span> }.into_any()
                                             }}
                                             {if collab {
                                                 view! { <Badge tone=BadgeTone::Sky>"Open to Collaborate"</Badge> }.into_any()
@@ -621,6 +626,7 @@ pub fn PublicProfilePage() -> impl IntoView {
                 Some(p) => {
                     let initials = p.initials();
                     let role_label = p.role_label();
+                    let is_ver_teacher = p.is_verified_teacher();
                     let my_id = auth.session.get().map(|s| s.user_id).unwrap_or_default();
                     let is_other = !my_id.is_empty() && my_id != p.id;
                     let pid_conn = p.id.clone();
@@ -641,7 +647,11 @@ pub fn PublicProfilePage() -> impl IntoView {
                                 <div class="min-w-0 flex-1">
                                     <div class="flex flex-wrap items-center gap-2">
                                         <h2 class="text-xl font-bold text-[#0F172A]">{p.full_name}</h2>
-                                        <Badge tone=BadgeTone::Blue>{role_label}</Badge>
+                                        {if is_ver_teacher {
+                                            view! { <VerifiedTeacherBadge /> }.into_any()
+                                        } else {
+                                            view! { <Badge tone=BadgeTone::Blue>{role_label}</Badge> }.into_any()
+                                        }}
                                         {if p.collaboration_available {
                                             view! { <Badge tone=BadgeTone::Sky>"Open to Collaborate"</Badge> }.into_any()
                                         } else {

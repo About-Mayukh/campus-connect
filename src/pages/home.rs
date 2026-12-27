@@ -30,7 +30,7 @@ pub fn HomePage() -> impl IntoView {
             if let Ok(list) = supabase::list_events("all", "", false).await {
                 events.set(list.into_iter().take(4).collect());
             }
-            if let Ok(list) = supabase::list_notices("all", "").await {
+            if let Ok(list) = supabase::list_notices("all", "", false).await {
                 notices.set(list.into_iter().take(4).collect());
             }
             loading.set(false);

@@ -1,17 +1,20 @@
+mod admin_side;
 mod auth;
 mod components;
 mod models;
 mod pages;
+mod student_client;
 mod supabase;
+mod teacher_client_side;
 
 use leptos::prelude::*;
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::path;
 
+use admin_side::AdminDashboardPage;
 use auth::{AuthContext, RequireAuth};
 use components::layout::AppShell;
 use components::toast::{ToastContext, ToastHost};
-use pages::admin::AdminPage;
 use pages::auth::{ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage};
 use pages::community::CommunityPage;
 use pages::events::EventsPage;
@@ -20,6 +23,8 @@ use pages::messages::MessagesPage;
 use pages::notices::NoticesPage;
 use pages::profile::{ProfilePage, PublicProfilePage};
 use pages::shell::NotFoundPage;
+use student_client::SubmitCustomNoticePage;
+use teacher_client_side::TeacherDashboardPage;
 
 #[component]
 fn App() -> impl IntoView {
@@ -36,6 +41,14 @@ fn App() -> impl IntoView {
                     <Route path=path!("/notices") view=NoticesPage />
                     <Route path=path!("/community") view=CommunityPage />
                     <Route
+                        path=path!("/student/submit-notice")
+                        view=|| view! { <RequireAuth><SubmitCustomNoticePage /></RequireAuth> }
+                    />
+                    <Route
+                        path=path!("/teacher")
+                        view=|| view! { <RequireAuth><TeacherDashboardPage /></RequireAuth> }
+                    />
+                    <Route
                         path=path!("/messages")
                         view=|| view! { <RequireAuth><MessagesPage /></RequireAuth> }
                     />
@@ -49,7 +62,7 @@ fn App() -> impl IntoView {
                     />
                     <Route
                         path=path!("/admin")
-                        view=|| view! { <RequireAuth><AdminPage /></RequireAuth> }
+                        view=|| view! { <RequireAuth><AdminDashboardPage /></RequireAuth> }
                     />
                     <Route path=path!("/auth/login") view=LoginPage />
                     <Route path=path!("/auth/register") view=RegisterPage />
