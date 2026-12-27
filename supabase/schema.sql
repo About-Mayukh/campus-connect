@@ -145,19 +145,6 @@ returns boolean language sql stable security definer set search_path = public as
   select public.is_admin() or public.is_verified_teacher();
 $$;
 
-create or replace function public.is_messaging_allowed()
-returns boolean language sql stable security definer set search_path = public as $$
-  select public.is_account_active()
-    and coalesce((select messaging_enabled from public.platform_settings where id = 1), true)
-    and not exists (
-      select 1 from public.user_restrictions ur
-      where ur.user_id = auth.uid()
-        and ur.is_active = true
-        and ur.restriction_type in ('suspend', 'block', 'terminate', 'messaging_suspend')
-        and (ur.expires_at is null or ur.expires_at > now())
-    );
-$$;
-
 -- Prevent non-admins from escalating role, verification, or account status
 create or replace function public.prevent_profile_privilege_escalation()
 returns trigger language plpgsql security definer set search_path = public as $$
@@ -289,6 +276,20 @@ create table if not exists public.user_restrictions (
 );
 
 create index if not exists idx_user_restrictions_user on public.user_restrictions(user_id, is_active);
+
+-- Defined after user_restrictions and platform_settings exist (PostgreSQL validates language sql eagerly)
+create or replace function public.is_messaging_allowed()
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.is_account_active()
+    and coalesce((select messaging_enabled from public.platform_settings where id = 1), true)
+    and not exists (
+      select 1 from public.user_restrictions ur
+      where ur.user_id = auth.uid()
+        and ur.is_active = true
+        and ur.restriction_type in ('suspend', 'block', 'terminate', 'messaging_suspend')
+        and (ur.expires_at is null or ur.expires_at > now())
+    );
+$$;
 
 -- -----------------------------------------------------------------------------
 -- 6. admin_audit_logs (immutable append-only moderation history)
