@@ -1,5 +1,125 @@
-# Campus Connect (app)
-<br>
-<pre>* Problem: Students miss events, notices and club activities because they are scattered across WhatsApp groups.
-* Solution: One app with an event feed, a lost-and-found board, and a skill-sharing board (find teammates for hackathons).
-* Wow factor: Easy to test with real students during the finale.</pre>
+# Campus Connect
+
+**One Campus. One Community.**
+
+Campus Connect is a student-focused campus community platform that brings college events, official notices, lost-and-found reports, student skills, and project collaboration into one place.
+
+> **Current Status:** Phase 2 (Core Features) complete — Auth, Student Profiles + Avatar/Skills, Live Home Dashboard, Campus Event Hub, and Official Notice Board.
+
+## Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Rust | Primary application language |
+| Leptos 0.8 (CSR) | Frontend web framework |
+| WebAssembly | Browser execution target |
+| Trunk | WASM bundler & dev server |
+| Tailwind CSS v4 | UI styling |
+| Supabase (PostgreSQL + Auth + Storage) | Single backend project |
+| Cloudflare Pages | Static frontend hosting |
+
+## Database Architecture
+
+All data lives in **one Supabase PostgreSQL database**. Tables created by `supabase/schema.sql` (with Row Level Security in `supabase/rls.sql`):
+
+1. `profiles`
+2. `skills`
+3. `events`
+4. `event_registrations`
+5. `notices`
+6. `lost_found`
+7. `projects`
+8. `project_applications`
+9. `notifications`
+10. `connection_requests`
+11. `conversations`
+12. `conversation_members`
+13. `messages`
+14. `reports`
+
+Storage buckets (created with size and MIME limits in `supabase/schema.sql`):
+- `avatars` (JPEG/PNG/WebP, 2 MB)
+- `event-banners` (JPEG/PNG/WebP, 5 MB)
+- `lost-found-images` (JPEG/PNG/WebP, 4 MB)
+- `notice-attachments` (PDF, 10 MB)
+
+## Setup & Local Development
+
+### 1. Prerequisites
+
+- Rust & Cargo (`https://rustup.rs/`)
+- WebAssembly target: `rustup target add wasm32-unknown-unknown`
+- Trunk: `cargo install --locked trunk`
+- Node.js (for Tailwind CSS v4 CLI and asset preparation)
+
+### 2. Install Frontend Assets
+
+```bash
+npm install
+```
+
+### 3. Configure Environment Variables
+
+Copy `.env.example` to `.env`:
+
+```bash
+cp .env.example .env
+```
+
+Set your public browser-safe Supabase values:
+
+```env
+SUPABASE_URL=https://<your-project-ref>.supabase.co
+SUPABASE_PUBLISHABLE_KEY=<your-publishable-or-anon-key>
+```
+
+> **Important:** Use the **API URL** (`https://<project-ref>.supabase.co`), **not** the Supabase dashboard URL. Never put a `service_role` or secret key in `.env` or frontend code.
+
+`scripts/prepare-assets.mjs` runs automatically as a Trunk `pre_build` hook and generates `public/env.js` (gitignored) and copies the pinned `@supabase/supabase-js` UMD bundle into `public/vendor/supabase.js`.
+
+### 4. Configure Supabase Database
+
+1. Open your Supabase project's **SQL Editor**.
+2. Run [`supabase/schema.sql`](supabase/schema.sql).
+3. Run [`supabase/rls.sql`](supabase/rls.sql).
+4. Under **Authentication → URL Configuration**, add your local dev URL (`http://127.0.0.1:8080`) and production Cloudflare Pages URL to **Redirect URLs**.
+
+### 5. Run Locally
+
+```bash
+trunk serve
+```
+
+Open `http://127.0.0.1:8080`.
+
+### 6. Production Build & Cloudflare Pages
+
+```bash
+trunk build --release
+```
+
+Deploy the generated `dist/` folder to Cloudflare Pages. Configure `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Cloudflare Pages environment variables. `public/_redirects` handles SPA client-side routing.
+
+## Development Phases
+
+- [x] **Phase 1 — Foundation:** Leptos + Trunk + Tailwind v4 setup, full 14-table schema & RLS, storage buckets, reusable design system, responsive sidebar/bottom nav, Supabase JS interop, real Authentication (register, login, logout, password reset, email verification resend, protected routes).
+- [x] **Phase 2 — Core Features:** Student profiles (edit, avatar upload, bio, interests, availability, skills, public profile view `/profiles/:id`), live Home dashboard (upcoming events, pinned notices, search), Event Hub (browse, search, category filter, details, register/cancel, saved, organizer create/manage), Official Notice Board (search, filter, pin, PDF attachment upload/download, role-gated publishing).
+- [ ] **Phase 3 — Community:** Lost & Found, Skill Finder, Project & Team Finder.
+- [ ] **Phase 4 — Communication:** Connection requests, 1-to-1 messaging, notifications.
+- [ ] **Phase 5 — Administration:** Admin Dashboard, user/role management, event approval, notice management, moderation queue.
+- [ ] **Phase 6 — Finalization:** Testing, responsive/accessibility review, performance tuning, deployment verification.
+
+## Security Rules
+
+- Row Level Security (RLS) is enabled on all 14 tables.
+- Users cannot escalate their own `role`, `is_verified`, or `is_suspended` columns (enforced by database trigger `trg_profiles_guard` and RLS).
+- Never commit `.env` or expose `service_role` keys.
+- All file uploads are scoped to `<auth.uid()>/...` folders with size and MIME restrictions.
+
+## Free-Tier Policy
+
+Uses only free/open-source technologies: Rust, Leptos, Tailwind CSS, Supabase Free, Cloudflare Pages Free, and GitHub Free. No paid APIs or external services are required.
+
+---
+
+**Discover. Connect. Collaborate. Grow.**
