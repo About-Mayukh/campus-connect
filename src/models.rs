@@ -502,3 +502,36 @@ impl NotificationItem {
         }
     }
 }
+
+// --- Phase 5: Admin Dashboard models ---
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct AdminStats {
+    pub profiles_count: i32,
+    pub events_count: i32,
+    pub pending_events_count: i32,
+    pub notices_count: i32,
+    pub lost_found_count: i32,
+    pub applications_count: i32,
+    pub pending_reports_count: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ModerationReport {
+    pub id: String,
+    pub reporter_id: String,
+    pub target_type: String,
+    pub target_id: String,
+    pub reason: String,
+    #[serde(default)]
+    pub details: String,
+    pub status: String,
+    pub resolution_note: Option<String>,
+    pub created_at: String,
+}
+
+impl ModerationReport {
+    pub fn short_date(&self) -> String {
+        self.created_at.get(..10).unwrap_or(&self.created_at).to_string()
+    }
+}

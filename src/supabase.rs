@@ -2,18 +2,15 @@ use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
 
 use crate::models::{
-    AuthSession, BridgeResponse, CampusEvent, ConnectionRequest, ConversationSummary,
-    EventRegistration, LostFoundItem, MessageItem, Notice, NotificationItem, Profile, Project,
-    ProjectApplication, SignUpResult, Skill, SkillDirectoryEntry,
+    AdminStats, AuthSession, BridgeResponse, CampusEvent, ConnectionRequest, ConversationSummary,
+    EventRegistration, LostFoundItem, MessageItem, ModerationReport, Notice, NotificationItem,
+    Profile, Project, ProjectApplication, SignUpResult, Skill, SkillDirectoryEntry,
 };
 
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = isConfigured)]
     fn js_is_configured() -> bool;
-
-    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = getProjectUrl)]
-    fn js_get_project_url() -> String;
 
     #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = getCurrentSession)]
     async fn js_get_current_session() -> JsValue;
@@ -41,9 +38,6 @@ extern "C" {
 
     #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = resendVerification)]
     async fn js_resend_verification(email: &str) -> JsValue;
-
-    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = healthCheck)]
-    async fn js_health_check() -> JsValue;
 
     #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = uploadFile)]
     async fn js_upload_file(
@@ -186,6 +180,27 @@ extern "C" {
 
     #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = unreadNotificationCount)]
     async fn js_unread_notification_count() -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = getAdminStats)]
+    async fn js_get_admin_stats() -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = adminListUsers)]
+    async fn js_admin_list_users(search_query: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = adminUpdateUser)]
+    async fn js_admin_update_user(user_id: &str, role: &str, is_verified: bool, is_suspended: bool) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = adminListAllEvents)]
+    async fn js_admin_list_all_events() -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = adminSetEventStatus)]
+    async fn js_admin_set_event_status(event_id: &str, status: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = adminListReports)]
+    async fn js_admin_list_reports() -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = adminUpdateReport)]
+    async fn js_admin_update_report(report_id: &str, status: &str, resolution_note: &str) -> JsValue;
 }
 
 fn parse_response<T: DeserializeOwned>(value: JsValue) -> Result<Option<T>, String> {
@@ -205,10 +220,6 @@ fn parse_response<T: DeserializeOwned>(value: JsValue) -> Result<Option<T>, Stri
 
 pub fn is_configured() -> bool {
     js_is_configured()
-}
-
-pub fn project_url() -> String {
-    js_get_project_url()
 }
 
 pub async fn get_current_session() -> Result<Option<AuthSession>, String> {
@@ -256,11 +267,6 @@ pub async fn resend_verification(email: &str) -> Result<(), String> {
     let val = js_resend_verification(email).await;
     let _ = parse_response::<bool>(val)?;
     Ok(())
-}
-
-pub async fn health_check() -> Result<bool, String> {
-    let val = js_health_check().await;
-    Ok(parse_response::<bool>(val)?.unwrap_or(false))
 }
 
 pub async fn upload_file(
@@ -547,4 +553,51 @@ pub async fn mark_all_notifications_read() -> Result<(), String> {
 pub async fn unread_notification_count() -> Result<i32, String> {
     let val = js_unread_notification_count().await;
     Ok(parse_response::<i32>(val)?.unwrap_or(0))
+}
+
+pub async fn get_admin_stats() -> Result<AdminStats, String> {
+    let val = js_get_admin_stats().await;
+    Ok(parse_response::<AdminStats>(val)?.unwrap_or_default())
+}
+
+pub async fn admin_list_users(search_query: &str) -> Result<Vec<Profile>, String> {
+    let val = js_admin_list_users(search_query).await;
+    Ok(parse_response::<Vec<Profile>>(val)?.unwrap_or_default())
+}
+
+pub async fn admin_update_user(
+    user_id: &str,
+    role: &str,
+    is_verified: bool,
+    is_suspended: bool,
+) -> Result<(), String> {
+    let val = js_admin_update_user(user_id, role, is_verified, is_suspended).await;
+    let _ = parse_response::<bool>(val)?;
+    Ok(())
+}
+
+pub async fn admin_list_all_events() -> Result<Vec<CampusEvent>, String> {
+    let val = js_admin_list_all_events().await;
+    Ok(parse_response::<Vec<CampusEvent>>(val)?.unwrap_or_default())
+}
+
+pub async fn admin_set_event_status(event_id: &str, status: &str) -> Result<(), String> {
+    let val = js_admin_set_event_status(event_id, status).await;
+    let _ = parse_response::<bool>(val)?;
+    Ok(())
+}
+
+pub async fn admin_list_reports() -> Result<Vec<ModerationReport>, String> {
+    let val = js_admin_list_reports().await;
+    Ok(parse_response::<Vec<ModerationReport>>(val)?.unwrap_or_default())
+}
+
+pub async fn admin_update_report(
+    report_id: &str,
+    status: &str,
+    resolution_note: &str,
+) -> Result<(), String> {
+    let val = js_admin_update_report(report_id, status, resolution_note).await;
+    let _ = parse_response::<bool>(val)?;
+    Ok(())
 }

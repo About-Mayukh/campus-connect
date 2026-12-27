@@ -53,10 +53,6 @@ impl AuthContext {
             self.loading.set(false);
         });
     }
-
-    pub fn is_authenticated(self) -> bool {
-        self.session.get().is_some()
-    }
 }
 
 pub fn use_auth() -> AuthContext {

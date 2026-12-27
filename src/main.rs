@@ -11,6 +11,7 @@ use leptos_router::path;
 use auth::{AuthContext, RequireAuth};
 use components::layout::AppShell;
 use components::toast::{ToastContext, ToastHost};
+use pages::admin::AdminPage;
 use pages::auth::{ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage};
 use pages::community::CommunityPage;
 use pages::events::EventsPage;
@@ -18,7 +19,7 @@ use pages::home::HomePage;
 use pages::messages::MessagesPage;
 use pages::notices::NoticesPage;
 use pages::profile::{ProfilePage, PublicProfilePage};
-use pages::shell::{AdminPage, NotFoundPage};
+use pages::shell::NotFoundPage;
 
 #[component]
 fn App() -> impl IntoView {

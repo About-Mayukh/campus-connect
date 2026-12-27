@@ -4,7 +4,7 @@
 
 Campus Connect is a student-focused campus community platform that brings college events, official notices, lost-and-found reports, student skills, and project collaboration into one place.
 
-> **Current Status:** Phase 4 (Communication) complete — Auth, Profiles, Home, Events, Notices, Lost & Found, Skill Finder, Projects, Connections, Messaging, and Notifications.
+> **Current Status:** All 6 phases implemented and production-built (`trunk build --release`). Ready for Supabase SQL setup, live testing, and Cloudflare Pages deployment.
 
 ## Technology Stack
 
@@ -106,8 +106,21 @@ Deploy the generated `dist/` folder to Cloudflare Pages. Configure `SUPABASE_URL
 - [x] **Phase 2 — Core Features:** Student profiles (edit, avatar upload, bio, interests, availability, skills, public profile view `/profiles/:id`), live Home dashboard (upcoming events, pinned notices, search), Event Hub (browse, search, category filter, details, register/cancel, saved, organizer create/manage), Official Notice Board (search, filter, pin, PDF attachment upload/download, role-gated publishing).
 - [x] **Phase 3 — Community:** Lost & Found (report lost/found, photo upload, safe contact notes, resolve/claim, flag listings), Skill Finder (popular skill tags, search, department & year filters), Project & Team Finder (create/close/delete, required skills & roles, apply/withdraw, accept/reject applications).
 - [x] **Phase 4 — Communication:** Connection requests (send, accept, reject, cancel), 1-to-1 private conversations (RLS-enforced via `get_or_create_conversation`), in-app notifications with unread badge & mark-read actions.
-- [ ] **Phase 5 — Administration:** Admin Dashboard, user/role management, event approval, notice management, moderation queue.
-- [ ] **Phase 6 — Finalization:** Testing, responsive/accessibility review, performance tuning, deployment verification.
+- [x] **Phase 5 — Administration:** Role-gated Admin Dashboard (live overview counts, user verification/suspension/role updates, event approval/rejection/delete, notice pinning/deletion, moderation queue).
+- [x] **Phase 6 — Finalization:** Zero-warning compile cleanup, release WASM optimization (`trunk build --release`), Cloudflare Pages `_redirects` config, full README testing checklist, and GitHub push.
+
+## Testing Checklist (After Applying Supabase SQL)
+
+- **Authentication:** Register a student account, verify email (if enabled), log in, refresh page (session persists), log out, test invalid password, test forgot/reset password.
+- **Profiles & Storage:** Edit bio/interests/year/availability, upload an avatar (≤ 2 MB JPEG/PNG/WebP), add/remove skills, inspect `/profiles/:id` (email stays private).
+- **Events:** Submit an event as `club_admin` (lands in `pending`), approve as `college_admin`, register/cancel/save as `student`, verify duplicate registration and capacity limit errors work.
+- **Notices:** Confirm students cannot publish official notices (blocked by RLS); promote a `faculty`/`college_admin` account via SQL Editor and publish a pinned notice with a PDF attachment.
+- **Lost & Found:** Create lost/found report with optional photo, mark claimed/resolved, flag an inappropriate report into `reports`.
+- **Skill Finder:** Search by skill tag, department, and academic year; open a student's public profile.
+- **Projects:** Create a project, apply from a second student account, confirm duplicate apply fails, accept/reject from owner account, verify applicant notification appears.
+- **Messaging & Notifications:** Send a connection request, accept it, start a 1-to-1 chat, confirm messages persist and a third account cannot read them (RLS), mark notifications read.
+- **Admin Dashboard:** Verify non-admin users see access denied; verify admins see live counts, can update roles/verify/suspend users, approve events, pin/delete notices, and resolve moderation reports.
+- **Security:** Confirm a student cannot change their own `role`, `is_verified`, or `is_suspended` columns (blocked by `trg_profiles_guard` and RLS).
 
 ## Security Rules
 

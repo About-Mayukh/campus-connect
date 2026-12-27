@@ -1242,5 +1242,143 @@
         return fail(e);
       }
     },
+
+    // --- Phase 5: Admin Dashboard (strictly enforced by PostgreSQL RLS) ---
+    async getAdminStats() {
+      try {
+        const sb = ensureClient();
+        const [p, ev, pev, n, lf, app, rep] = await Promise.all([
+          sb.from("profiles").select("id", { head: true, count: "exact" }),
+          sb.from("events").select("id", { head: true, count: "exact" }),
+          sb.from("events").select("id", { head: true, count: "exact" }).eq("status", "pending"),
+          sb.from("notices").select("id", { head: true, count: "exact" }),
+          sb.from("lost_found").select("id", { head: true, count: "exact" }),
+          sb.from("project_applications").select("id", { head: true, count: "exact" }),
+          sb.from("reports").select("id", { head: true, count: "exact" }).eq("status", "pending"),
+        ]);
+        return ok({
+          profiles_count: p.count || 0,
+          events_count: ev.count || 0,
+          pending_events_count: pev.count || 0,
+          notices_count: n.count || 0,
+          lost_found_count: lf.count || 0,
+          applications_count: app.count || 0,
+          pending_reports_count: rep.count || 0,
+        });
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminListUsers(searchQuery) {
+      try {
+        const sb = ensureClient();
+        let q = sb
+          .from("profiles")
+          .select(
+            "id, full_name, email, department, academic_year, bio, avatar_url, interests, collaboration_available, role, is_verified, is_suspended, created_at"
+          )
+          .order("created_at", { ascending: false })
+          .limit(100);
+
+        const trimmed = (searchQuery || "").trim();
+        if (trimmed) {
+          const pattern = `%${trimmed.replace(/[%_]/g, "")}%`;
+          q = q.or(`full_name.ilike.${pattern},email.ilike.${pattern},department.ilike.${pattern}`);
+        }
+
+        const { data, error } = await q;
+        if (error) return fail(error);
+        return ok(data || []);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminUpdateUser(userId, role, isVerified, isSuspended) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb
+          .from("profiles")
+          .update({
+            role,
+            is_verified: Boolean(isVerified),
+            is_suspended: Boolean(isSuspended),
+          })
+          .eq("id", userId);
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminListAllEvents() {
+      try {
+        const sb = ensureClient();
+        const { data, error } = await sb
+          .from("events")
+          .select(
+            "id, title, description, category, event_date, start_time, end_time, venue, organizer_id, organizer_name, banner_url, registration_deadline, max_participants, status, created_at"
+          )
+          .order("created_at", { ascending: false })
+          .limit(100);
+        if (error) return fail(error);
+        return ok(data || []);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminSetEventStatus(eventId, status) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb
+          .from("events")
+          .update({ status })
+          .eq("id", eventId);
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminListReports() {
+      try {
+        const sb = ensureClient();
+        const { data, error } = await sb
+          .from("reports")
+          .select(
+            "id, reporter_id, target_type, target_id, reason, details, status, resolution_note, created_at"
+          )
+          .order("created_at", { ascending: false })
+          .limit(100);
+        if (error) return fail(error);
+        return ok(data || []);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async adminUpdateReport(reportId, status, resolutionNote) {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        const { error } = await sb
+          .from("reports")
+          .update({
+            status,
+            resolution_note: resolutionNote || null,
+            reviewed_by: user?.id || null,
+          })
+          .eq("id", reportId);
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
   };
 })();
