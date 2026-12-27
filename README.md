@@ -4,7 +4,7 @@
 
 Campus Connect is a student-focused campus community platform that brings college events, official notices, lost-and-found reports, student skills, and project collaboration into one place.
 
-> **Current Status:** Phase 2 (Core Features) complete — Auth, Student Profiles + Avatar/Skills, Live Home Dashboard, Campus Event Hub, and Official Notice Board.
+> **Current Status:** Phase 4 (Communication) complete — Auth, Profiles, Home, Events, Notices, Lost & Found, Skill Finder, Projects, Connections, Messaging, and Notifications.
 
 ## Technology Stack
 
@@ -104,8 +104,8 @@ Deploy the generated `dist/` folder to Cloudflare Pages. Configure `SUPABASE_URL
 
 - [x] **Phase 1 — Foundation:** Leptos + Trunk + Tailwind v4 setup, full 14-table schema & RLS, storage buckets, reusable design system, responsive sidebar/bottom nav, Supabase JS interop, real Authentication (register, login, logout, password reset, email verification resend, protected routes).
 - [x] **Phase 2 — Core Features:** Student profiles (edit, avatar upload, bio, interests, availability, skills, public profile view `/profiles/:id`), live Home dashboard (upcoming events, pinned notices, search), Event Hub (browse, search, category filter, details, register/cancel, saved, organizer create/manage), Official Notice Board (search, filter, pin, PDF attachment upload/download, role-gated publishing).
-- [ ] **Phase 3 — Community:** Lost & Found, Skill Finder, Project & Team Finder.
-- [ ] **Phase 4 — Communication:** Connection requests, 1-to-1 messaging, notifications.
+- [x] **Phase 3 — Community:** Lost & Found (report lost/found, photo upload, safe contact notes, resolve/claim, flag listings), Skill Finder (popular skill tags, search, department & year filters), Project & Team Finder (create/close/delete, required skills & roles, apply/withdraw, accept/reject applications).
+- [x] **Phase 4 — Communication:** Connection requests (send, accept, reject, cancel), 1-to-1 private conversations (RLS-enforced via `get_or_create_conversation`), in-app notifications with unread badge & mark-read actions.
 - [ ] **Phase 5 — Administration:** Admin Dashboard, user/role management, event approval, notice management, moderation queue.
 - [ ] **Phase 6 — Finalization:** Testing, responsive/accessibility review, performance tuning, deployment verification.
 

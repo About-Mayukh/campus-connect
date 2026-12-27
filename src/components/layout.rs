@@ -24,6 +24,19 @@ pub fn AppShell(children: Children) -> impl IntoView {
     let location = use_location();
     let navigate = use_navigate();
     let signing_out = RwSignal::new(false);
+    let unread_count = RwSignal::new(0i32);
+
+    Effect::new(move |_| {
+        if auth.session.get().is_some() {
+            spawn_local(async move {
+                if let Ok(c) = supabase::unread_notification_count().await {
+                    unread_count.set(c);
+                }
+            });
+        } else {
+            unread_count.set(0);
+        }
+    });
 
     let on_sign_out = Callback::new(move |_| {
         signing_out.set(true);
@@ -83,7 +96,18 @@ pub fn AppShell(children: Children) -> impl IntoView {
                                 }
                             >
                                 <Icon name=icon class="w-5 h-5 shrink-0" />
-                                <span>{label}</span>
+                                <span class="flex-1">{label}</span>
+                                {if href == "/messages" {
+                                    view! {
+                                        <Show when=move || { unread_count.get() > 0 }>
+                                            <span class="rounded-full bg-[#38BDF8] px-2 py-0.5 text-[11px] font-bold text-[#0F172A]">
+                                                {move || unread_count.get()}
+                                            </span>
+                                        </Show>
+                                    }.into_any()
+                                } else {
+                                    view! { <span></span> }.into_any()
+                                }}
                             </A>
                         }
                     }).collect_view()}

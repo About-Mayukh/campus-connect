@@ -2,7 +2,7 @@ use leptos::ev::{Event, SubmitEvent};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
-use leptos_router::hooks::use_params_map;
+use leptos_router::hooks::{use_navigate, use_params_map};
 use wasm_bindgen::JsCast;
 
 use crate::auth::use_auth;
@@ -533,11 +533,16 @@ pub fn ProfilePage() -> impl IntoView {
 
 #[component]
 pub fn PublicProfilePage() -> impl IntoView {
+    let auth = use_auth();
+    let toast = use_toast();
+    let navigate = use_navigate();
     let params = use_params_map();
     let profile = RwSignal::new(Option::<Profile>::None);
     let skills = RwSignal::new(Vec::<Skill>::new());
     let loading = RwSignal::new(true);
     let error = RwSignal::new(Option::<String>::None);
+    let conn_busy = RwSignal::new(false);
+    let conn_sent = RwSignal::new(false);
 
     Effect::new(move |_| {
         let id = params.get().get("id").unwrap_or_default();
@@ -548,6 +553,7 @@ pub fn PublicProfilePage() -> impl IntoView {
         }
         loading.set(true);
         error.set(None);
+        conn_sent.set(false);
         spawn_local(async move {
             match supabase::get_public_profile(&id).await {
                 Ok(Some(p)) => {
@@ -560,6 +566,32 @@ pub fn PublicProfilePage() -> impl IntoView {
                 Err(err) => error.set(Some(err)),
             }
             loading.set(false);
+        });
+    });
+
+    let on_connect = Callback::new(move |receiver_id: String| {
+        conn_busy.set(true);
+        spawn_local(async move {
+            match supabase::send_connection_request(&receiver_id, "Hi! Let's connect on Campus Connect.").await {
+                Ok(_) => {
+                    conn_sent.set(true);
+                    toast.success("Connection request sent!");
+                }
+                Err(err) => toast.error(err),
+            }
+            conn_busy.set(false);
+        });
+    });
+
+    let on_message = Callback::new(move |other_id: String| {
+        let nav = navigate.clone();
+        conn_busy.set(true);
+        spawn_local(async move {
+            match supabase::open_conversation_with(&other_id).await {
+                Ok(cid) => nav(&format!("/messages?chat={cid}"), Default::default()),
+                Err(err) => toast.error(err),
+            }
+            conn_busy.set(false);
         });
     });
 
@@ -589,6 +621,10 @@ pub fn PublicProfilePage() -> impl IntoView {
                 Some(p) => {
                     let initials = p.initials();
                     let role_label = p.role_label();
+                    let my_id = auth.session.get().map(|s| s.user_id).unwrap_or_default();
+                    let is_other = !my_id.is_empty() && my_id != p.id;
+                    let pid_conn = p.id.clone();
+                    let pid_msg = p.id.clone();
                     view! {
                         <Card>
                             <div class="flex flex-col sm:flex-row sm:items-center gap-4 border-b border-[#E2E8F0] pb-5">
@@ -602,7 +638,7 @@ pub fn PublicProfilePage() -> impl IntoView {
                                         </div>
                                     }.into_any(),
                                 }}
-                                <div>
+                                <div class="min-w-0 flex-1">
                                     <div class="flex flex-wrap items-center gap-2">
                                         <h2 class="text-xl font-bold text-[#0F172A]">{p.full_name}</h2>
                                         <Badge tone=BadgeTone::Blue>{role_label}</Badge>
@@ -616,6 +652,32 @@ pub fn PublicProfilePage() -> impl IntoView {
                                         {format!("{} · {}", if p.department.is_empty() { "Department unset" } else { &p.department }, if p.academic_year.is_empty() { "Year unset" } else { &p.academic_year })}
                                     </p>
                                 </div>
+                                {if is_other {
+                                    view! {
+                                        <div class="flex flex-wrap gap-2 shrink-0">
+                                            <Button
+                                                variant=ButtonVariant::Primary
+                                                class="py-2 px-3 text-xs"
+                                                disabled=Signal::derive(move || conn_busy.get() || conn_sent.get())
+                                                on:click=move |_| on_connect.run(pid_conn.clone())
+                                            >
+                                                <Icon name="user-plus" class="w-4 h-4" />
+                                                {move || if conn_sent.get() { "Request Sent" } else { "Connect" }}
+                                            </Button>
+                                            <Button
+                                                variant=ButtonVariant::Secondary
+                                                class="py-2 px-3 text-xs"
+                                                disabled=conn_busy
+                                                on:click=move |_| on_message.run(pid_msg.clone())
+                                            >
+                                                <Icon name="message" class="w-4 h-4" />
+                                                "Message"
+                                            </Button>
+                                        </div>
+                                    }.into_any()
+                                } else {
+                                    view! { <span></span> }.into_any()
+                                }}
                             </div>
 
                             <div class="mt-5 space-y-5">

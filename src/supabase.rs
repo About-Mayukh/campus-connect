@@ -2,8 +2,9 @@ use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
 
 use crate::models::{
-    AuthSession, BridgeResponse, CampusEvent, EventRegistration, Notice, Profile, SignUpResult,
-    Skill,
+    AuthSession, BridgeResponse, CampusEvent, ConnectionRequest, ConversationSummary,
+    EventRegistration, LostFoundItem, MessageItem, Notice, NotificationItem, Profile, Project,
+    ProjectApplication, SignUpResult, Skill, SkillDirectoryEntry,
 };
 
 #[wasm_bindgen]
@@ -107,6 +108,84 @@ extern "C" {
 
     #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = deleteNotice)]
     async fn js_delete_notice(notice_id: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = listLostFound)]
+    async fn js_list_lost_found(report_type: &str, status_filter: &str, search_query: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = createLostFound)]
+    async fn js_create_lost_found(payload_json: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = updateLostFoundStatus)]
+    async fn js_update_lost_found_status(item_id: &str, status: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = deleteLostFound)]
+    async fn js_delete_lost_found(item_id: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = searchStudentsBySkill)]
+    async fn js_search_students_by_skill(skill_query: &str, department: &str, academic_year: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = listProjects)]
+    async fn js_list_projects(category: &str, search_query: &str, only_mine: bool) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = createProject)]
+    async fn js_create_project(payload_json: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = updateProjectStatus)]
+    async fn js_update_project_status(project_id: &str, status: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = deleteProject)]
+    async fn js_delete_project(project_id: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = listApplicationsForProject)]
+    async fn js_list_applications_for_project(project_id: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = listMyApplications)]
+    async fn js_list_my_applications() -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = applyToProject)]
+    async fn js_apply_to_project(project_id: &str, role_applied: &str, message: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = updateApplicationStatus)]
+    async fn js_update_application_status(application_id: &str, status: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = submitReport)]
+    async fn js_submit_report(target_type: &str, target_id: &str, reason: &str, details: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = listConnectionRequests)]
+    async fn js_list_connection_requests() -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = sendConnectionRequest)]
+    async fn js_send_connection_request(receiver_id: &str, message: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = respondConnectionRequest)]
+    async fn js_respond_connection_request(request_id: &str, status: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = cancelConnectionRequest)]
+    async fn js_cancel_connection_request(request_id: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = openConversationWith)]
+    async fn js_open_conversation_with(other_user_id: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = listConversations)]
+    async fn js_list_conversations() -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = listMessages)]
+    async fn js_list_messages(conversation_id: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = sendMessage)]
+    async fn js_send_message(conversation_id: &str, content: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = listNotifications)]
+    async fn js_list_notifications() -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = markNotificationRead)]
+    async fn js_mark_notification_read(notification_id: &str) -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = markAllNotificationsRead)]
+    async fn js_mark_all_notifications_read() -> JsValue;
+
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = unreadNotificationCount)]
+    async fn js_unread_notification_count() -> JsValue;
 }
 
 fn parse_response<T: DeserializeOwned>(value: JsValue) -> Result<Option<T>, String> {
@@ -303,4 +382,169 @@ pub async fn delete_notice(notice_id: &str) -> Result<(), String> {
     let val = js_delete_notice(notice_id).await;
     let _ = parse_response::<bool>(val)?;
     Ok(())
+}
+
+pub async fn list_lost_found(
+    report_type: &str,
+    status_filter: &str,
+    search_query: &str,
+) -> Result<Vec<LostFoundItem>, String> {
+    let val = js_list_lost_found(report_type, status_filter, search_query).await;
+    Ok(parse_response::<Vec<LostFoundItem>>(val)?.unwrap_or_default())
+}
+
+pub async fn create_lost_found(payload: &serde_json::Value) -> Result<LostFoundItem, String> {
+    let json = serde_json::to_string(payload).map_err(|e| e.to_string())?;
+    let val = js_create_lost_found(&json).await;
+    parse_response::<LostFoundItem>(val)?.ok_or_else(|| "Failed to submit report.".to_string())
+}
+
+pub async fn update_lost_found_status(item_id: &str, status: &str) -> Result<(), String> {
+    let val = js_update_lost_found_status(item_id, status).await;
+    let _ = parse_response::<bool>(val)?;
+    Ok(())
+}
+
+pub async fn delete_lost_found(item_id: &str) -> Result<(), String> {
+    let val = js_delete_lost_found(item_id).await;
+    let _ = parse_response::<bool>(val)?;
+    Ok(())
+}
+
+pub async fn search_students_by_skill(
+    skill_query: &str,
+    department: &str,
+    academic_year: &str,
+) -> Result<Vec<SkillDirectoryEntry>, String> {
+    let val = js_search_students_by_skill(skill_query, department, academic_year).await;
+    Ok(parse_response::<Vec<SkillDirectoryEntry>>(val)?.unwrap_or_default())
+}
+
+pub async fn list_projects(
+    category: &str,
+    search_query: &str,
+    only_mine: bool,
+) -> Result<Vec<Project>, String> {
+    let val = js_list_projects(category, search_query, only_mine).await;
+    Ok(parse_response::<Vec<Project>>(val)?.unwrap_or_default())
+}
+
+pub async fn create_project(payload: &serde_json::Value) -> Result<Project, String> {
+    let json = serde_json::to_string(payload).map_err(|e| e.to_string())?;
+    let val = js_create_project(&json).await;
+    parse_response::<Project>(val)?.ok_or_else(|| "Failed to create project.".to_string())
+}
+
+pub async fn update_project_status(project_id: &str, status: &str) -> Result<(), String> {
+    let val = js_update_project_status(project_id, status).await;
+    let _ = parse_response::<bool>(val)?;
+    Ok(())
+}
+
+pub async fn delete_project(project_id: &str) -> Result<(), String> {
+    let val = js_delete_project(project_id).await;
+    let _ = parse_response::<bool>(val)?;
+    Ok(())
+}
+
+pub async fn list_applications_for_project(
+    project_id: &str,
+) -> Result<Vec<ProjectApplication>, String> {
+    let val = js_list_applications_for_project(project_id).await;
+    Ok(parse_response::<Vec<ProjectApplication>>(val)?.unwrap_or_default())
+}
+
+pub async fn list_my_applications() -> Result<Vec<ProjectApplication>, String> {
+    let val = js_list_my_applications().await;
+    Ok(parse_response::<Vec<ProjectApplication>>(val)?.unwrap_or_default())
+}
+
+pub async fn apply_to_project(
+    project_id: &str,
+    role_applied: &str,
+    message: &str,
+) -> Result<ProjectApplication, String> {
+    let val = js_apply_to_project(project_id, role_applied, message).await;
+    parse_response::<ProjectApplication>(val)?.ok_or_else(|| "Application failed.".to_string())
+}
+
+pub async fn update_application_status(application_id: &str, status: &str) -> Result<(), String> {
+    let val = js_update_application_status(application_id, status).await;
+    let _ = parse_response::<bool>(val)?;
+    Ok(())
+}
+
+pub async fn submit_report(
+    target_type: &str,
+    target_id: &str,
+    reason: &str,
+    details: &str,
+) -> Result<(), String> {
+    let val = js_submit_report(target_type, target_id, reason, details).await;
+    let _ = parse_response::<bool>(val)?;
+    Ok(())
+}
+
+pub async fn list_connection_requests() -> Result<Vec<ConnectionRequest>, String> {
+    let val = js_list_connection_requests().await;
+    Ok(parse_response::<Vec<ConnectionRequest>>(val)?.unwrap_or_default())
+}
+
+pub async fn send_connection_request(receiver_id: &str, message: &str) -> Result<String, String> {
+    let val = js_send_connection_request(receiver_id, message).await;
+    parse_response::<String>(val)?.ok_or_else(|| "Failed to send request.".to_string())
+}
+
+pub async fn respond_connection_request(request_id: &str, status: &str) -> Result<(), String> {
+    let val = js_respond_connection_request(request_id, status).await;
+    let _ = parse_response::<bool>(val)?;
+    Ok(())
+}
+
+pub async fn cancel_connection_request(request_id: &str) -> Result<(), String> {
+    let val = js_cancel_connection_request(request_id).await;
+    let _ = parse_response::<bool>(val)?;
+    Ok(())
+}
+
+pub async fn open_conversation_with(other_user_id: &str) -> Result<String, String> {
+    let val = js_open_conversation_with(other_user_id).await;
+    parse_response::<String>(val)?.ok_or_else(|| "Could not open conversation.".to_string())
+}
+
+pub async fn list_conversations() -> Result<Vec<ConversationSummary>, String> {
+    let val = js_list_conversations().await;
+    Ok(parse_response::<Vec<ConversationSummary>>(val)?.unwrap_or_default())
+}
+
+pub async fn list_messages(conversation_id: &str) -> Result<Vec<MessageItem>, String> {
+    let val = js_list_messages(conversation_id).await;
+    Ok(parse_response::<Vec<MessageItem>>(val)?.unwrap_or_default())
+}
+
+pub async fn send_message(conversation_id: &str, content: &str) -> Result<MessageItem, String> {
+    let val = js_send_message(conversation_id, content).await;
+    parse_response::<MessageItem>(val)?.ok_or_else(|| "Message send failed.".to_string())
+}
+
+pub async fn list_notifications() -> Result<Vec<NotificationItem>, String> {
+    let val = js_list_notifications().await;
+    Ok(parse_response::<Vec<NotificationItem>>(val)?.unwrap_or_default())
+}
+
+pub async fn mark_notification_read(notification_id: &str) -> Result<(), String> {
+    let val = js_mark_notification_read(notification_id).await;
+    let _ = parse_response::<bool>(val)?;
+    Ok(())
+}
+
+pub async fn mark_all_notifications_read() -> Result<(), String> {
+    let val = js_mark_all_notifications_read().await;
+    let _ = parse_response::<bool>(val)?;
+    Ok(())
+}
+
+pub async fn unread_notification_count() -> Result<i32, String> {
+    let val = js_unread_notification_count().await;
+    Ok(parse_response::<i32>(val)?.unwrap_or(0))
 }

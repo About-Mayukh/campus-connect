@@ -664,5 +664,583 @@
         return fail(e);
       }
     },
+
+    // --- Phase 3: Lost & Found ---
+    async listLostFound(reportType, statusFilter, searchQuery) {
+      try {
+        const sb = ensureClient();
+        let q = sb
+          .from("lost_found")
+          .select(
+            "id, item_name, item_category, report_type, description, photo_url, location, item_date, contact_method, status, reporter_id, created_at"
+          )
+          .order("created_at", { ascending: false })
+          .limit(60);
+
+        if (reportType && reportType !== "all") {
+          q = q.eq("report_type", reportType);
+        }
+        if (statusFilter && statusFilter !== "all") {
+          q = q.eq("status", statusFilter);
+        }
+        const trimmed = (searchQuery || "").trim();
+        if (trimmed) {
+          const pattern = `%${trimmed.replace(/[%_]/g, "")}%`;
+          q = q.or(`item_name.ilike.${pattern},description.ilike.${pattern},location.ilike.${pattern}`);
+        }
+
+        const { data, error } = await q;
+        if (error) return fail(error);
+        return ok(data || []);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async createLostFound(payloadJson) {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return fail(new Error("Please sign in to submit a Lost & Found report."));
+
+        const p = JSON.parse(payloadJson);
+        const { data, error } = await sb
+          .from("lost_found")
+          .insert({
+            item_name: p.item_name,
+            item_category: p.item_category,
+            report_type: p.report_type,
+            description: p.description,
+            photo_url: p.photo_url || null,
+            location: p.location,
+            item_date: p.item_date,
+            contact_method: p.contact_method || "Campus Connect Messages",
+            reporter_id: user.id,
+          })
+          .select(
+            "id, item_name, item_category, report_type, description, photo_url, location, item_date, contact_method, status, reporter_id, created_at"
+          )
+          .single();
+        if (error) return fail(error);
+        return ok(data);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async updateLostFoundStatus(itemId, status) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb
+          .from("lost_found")
+          .update({ status })
+          .eq("id", itemId);
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async deleteLostFound(itemId) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb.from("lost_found").delete().eq("id", itemId);
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    // --- Phase 3: Skill Finder ---
+    async searchStudentsBySkill(skillQuery, department, academicYear) {
+      try {
+        const sb = ensureClient();
+        let q = sb
+          .from("profiles")
+          .select(
+            "id, full_name, department, academic_year, bio, avatar_url, collaboration_available, skills(id, user_id, skill_name, proficiency, created_at)"
+          )
+          .eq("is_suspended", false)
+          .order("full_name", { ascending: true })
+          .limit(80);
+
+        if (department && department !== "all") {
+          q = q.eq("department", department);
+        }
+        if (academicYear && academicYear !== "all") {
+          q = q.eq("academic_year", academicYear);
+        }
+
+        const { data, error } = await q;
+        if (error) return fail(error);
+
+        const needle = (skillQuery || "").trim().toLowerCase();
+        const filtered = (data || []).filter((p) => {
+          if (!needle) return true;
+          const inSkills = (p.skills || []).some((s) =>
+            String(s.skill_name || "").toLowerCase().includes(needle)
+          );
+          const inName = String(p.full_name || "").toLowerCase().includes(needle);
+          const inBio = String(p.bio || "").toLowerCase().includes(needle);
+          return inSkills || inName || inBio;
+        });
+
+        return ok(filtered);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    // --- Phase 3: Projects & Applications ---
+    async listProjects(category, searchQuery, onlyMine) {
+      try {
+        const sb = ensureClient();
+        let q = sb
+          .from("projects")
+          .select(
+            "id, title, description, category, required_skills, required_roles, available_positions, owner_id, application_deadline, status, created_at, owner:profiles!owner_id(full_name, department)"
+          )
+          .order("created_at", { ascending: false })
+          .limit(60);
+
+        if (onlyMine) {
+          const { data: sessionData } = await sb.auth.getSession();
+          const user = sessionData?.session?.user;
+          if (!user) return ok([]);
+          q = q.eq("owner_id", user.id);
+        }
+        if (category && category !== "all") {
+          q = q.eq("category", category);
+        }
+        const trimmed = (searchQuery || "").trim();
+        if (trimmed) {
+          const pattern = `%${trimmed.replace(/[%_]/g, "")}%`;
+          q = q.or(`title.ilike.${pattern},description.ilike.${pattern}`);
+        }
+
+        const { data, error } = await q;
+        if (error) return fail(error);
+        return ok(data || []);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async createProject(payloadJson) {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return fail(new Error("Please sign in to create a project."));
+
+        const p = JSON.parse(payloadJson);
+        const { data, error } = await sb
+          .from("projects")
+          .insert({
+            title: p.title,
+            description: p.description,
+            category: p.category,
+            required_skills: p.required_skills || [],
+            required_roles: p.required_roles || [],
+            available_positions: p.available_positions || 1,
+            owner_id: user.id,
+            application_deadline: p.application_deadline || null,
+            status: p.status || "open",
+          })
+          .select(
+            "id, title, description, category, required_skills, required_roles, available_positions, owner_id, application_deadline, status, created_at, owner:profiles!owner_id(full_name, department)"
+          )
+          .single();
+        if (error) return fail(error);
+        return ok(data);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async updateProjectStatus(projectId, status) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb
+          .from("projects")
+          .update({ status })
+          .eq("id", projectId);
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async deleteProject(projectId) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb.from("projects").delete().eq("id", projectId);
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async listApplicationsForProject(projectId) {
+      try {
+        const sb = ensureClient();
+        const { data, error } = await sb
+          .from("project_applications")
+          .select(
+            "id, project_id, applicant_id, role_applied, message, status, created_at, applicant:profiles!applicant_id(full_name, department, academic_year)"
+          )
+          .eq("project_id", projectId)
+          .order("created_at", { ascending: false });
+        if (error) return fail(error);
+        return ok(data || []);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async listMyApplications() {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return ok([]);
+
+        const { data, error } = await sb
+          .from("project_applications")
+          .select(
+            "id, project_id, applicant_id, role_applied, message, status, created_at, applicant:profiles!applicant_id(full_name, department, academic_year)"
+          )
+          .eq("applicant_id", user.id)
+          .order("created_at", { ascending: false });
+        if (error) return fail(error);
+        return ok(data || []);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async applyToProject(projectId, roleApplied, message) {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return fail(new Error("Please sign in to apply to projects."));
+
+        const { data, error } = await sb
+          .from("project_applications")
+          .insert({
+            project_id: projectId,
+            applicant_id: user.id,
+            role_applied: roleApplied || "",
+            message: message || "",
+            status: "pending",
+          })
+          .select(
+            "id, project_id, applicant_id, role_applied, message, status, created_at, applicant:profiles!applicant_id(full_name, department, academic_year)"
+          )
+          .single();
+        if (error) return fail(error);
+        return ok(data);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async updateApplicationStatus(applicationId, status) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb
+          .from("project_applications")
+          .update({ status })
+          .eq("id", applicationId);
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    // --- Reports (Moderation) ---
+    async submitReport(targetType, targetId, reason, details) {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return fail(new Error("Please sign in to report content."));
+
+        const { error } = await sb.from("reports").insert({
+          reporter_id: user.id,
+          target_type: targetType,
+          target_id: targetId,
+          reason,
+          details: details || "",
+          status: "pending",
+        });
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    // --- Phase 4: Connections, Conversations, Messages & Notifications ---
+    async listConnectionRequests() {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return ok([]);
+
+        const { data, error } = await sb
+          .from("connection_requests")
+          .select(
+            "id, sender_id, receiver_id, message, status, created_at, sender:profiles!sender_id(id, full_name, department, academic_year, avatar_url), receiver:profiles!receiver_id(id, full_name, department, academic_year, avatar_url)"
+          )
+          .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
+          .order("updated_at", { ascending: false });
+        if (error) return fail(error);
+        return ok(data || []);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async sendConnectionRequest(receiverId, message) {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return fail(new Error("Please sign in to connect with students."));
+
+        const { data, error } = await sb
+          .from("connection_requests")
+          .insert({
+            sender_id: user.id,
+            receiver_id: receiverId,
+            message: message || "",
+            status: "pending",
+          })
+          .select("id")
+          .single();
+        if (error) return fail(error);
+        return ok(data?.id || "");
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async respondConnectionRequest(requestId, status) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb
+          .from("connection_requests")
+          .update({ status })
+          .eq("id", requestId);
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async cancelConnectionRequest(requestId) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb
+          .from("connection_requests")
+          .delete()
+          .eq("id", requestId);
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async openConversationWith(otherUserId) {
+      try {
+        const sb = ensureClient();
+        const { data, error } = await sb.rpc("get_or_create_conversation", {
+          p_other_user_id: otherUserId,
+        });
+        if (error) return fail(error);
+        return ok(String(data || ""));
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async listConversations() {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return ok([]);
+
+        const { data: myMems, error: memErr } = await sb
+          .from("conversation_members")
+          .select("conversation_id")
+          .eq("user_id", user.id);
+        if (memErr) return fail(memErr);
+
+        const convIds = (myMems || []).map((m) => m.conversation_id);
+        if (!convIds.length) return ok([]);
+
+        const { data: convs, error: cErr } = await sb
+          .from("conversations")
+          .select("id, updated_at")
+          .in("id", convIds)
+          .order("updated_at", { ascending: false });
+        if (cErr) return fail(cErr);
+
+        const { data: otherMems } = await sb
+          .from("conversation_members")
+          .select(
+            "conversation_id, user:profiles!user_id(id, full_name, department, academic_year, avatar_url)"
+          )
+          .in("conversation_id", convIds)
+          .neq("user_id", user.id);
+
+        const otherByConv = {};
+        for (const m of otherMems || []) {
+          otherByConv[m.conversation_id] = m.user || null;
+        }
+
+        const results = [];
+        for (const c of convs || []) {
+          const { data: lastMsgs } = await sb
+            .from("messages")
+            .select("content")
+            .eq("conversation_id", c.id)
+            .order("created_at", { ascending: false })
+            .limit(1);
+          results.push({
+            id: c.id,
+            updated_at: c.updated_at,
+            other_user: otherByConv[c.id] || null,
+            last_message: lastMsgs && lastMsgs[0] ? lastMsgs[0].content : null,
+          });
+        }
+        return ok(results);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async listMessages(conversationId) {
+      try {
+        const sb = ensureClient();
+        const { data, error } = await sb
+          .from("messages")
+          .select("id, conversation_id, sender_id, content, created_at")
+          .eq("conversation_id", conversationId)
+          .order("created_at", { ascending: true })
+          .limit(200);
+        if (error) return fail(error);
+        return ok(data || []);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async sendMessage(conversationId, content) {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return fail(new Error("Please sign in to send messages."));
+
+        const { data, error } = await sb
+          .from("messages")
+          .insert({
+            conversation_id: conversationId,
+            sender_id: user.id,
+            content: content.trim(),
+          })
+          .select("id, conversation_id, sender_id, content, created_at")
+          .single();
+        if (error) return fail(error);
+        return ok(data);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async listNotifications() {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return ok([]);
+
+        const { data, error } = await sb
+          .from("notifications")
+          .select("id, user_id, notification_type, title, body, link_url, is_read, created_at")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false })
+          .limit(60);
+        if (error) return fail(error);
+        return ok(data || []);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async markNotificationRead(notificationId) {
+      try {
+        const sb = ensureClient();
+        const { error } = await sb
+          .from("notifications")
+          .update({ is_read: true })
+          .eq("id", notificationId);
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async markAllNotificationsRead() {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return ok(true);
+
+        const { error } = await sb
+          .from("notifications")
+          .update({ is_read: true })
+          .eq("user_id", user.id)
+          .eq("is_read", false);
+        if (error) return fail(error);
+        return ok(true);
+      } catch (e) {
+        return fail(e);
+      }
+    },
+
+    async unreadNotificationCount() {
+      try {
+        const sb = ensureClient();
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return ok(0);
+
+        const { count, error } = await sb
+          .from("notifications")
+          .select("id", { head: true, count: "exact" })
+          .eq("user_id", user.id)
+          .eq("is_read", false);
+        if (error) return fail(error);
+        return ok(count || 0);
+      } catch (e) {
+        return fail(e);
+      }
+    },
   };
 })();

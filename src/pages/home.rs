@@ -85,8 +85,8 @@ pub fn HomePage() -> impl IntoView {
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <QuickLink href="/events" icon="calendar" title="Events" subtitle="Browse & register" />
                 <QuickLink href="/notices" icon="megaphone" title="Notices" subtitle="Official updates" />
-                <QuickLink href="/community" icon="compass" title="Lost & Found" subtitle="Phase 3" />
-                <QuickLink href="/community" icon="code" title="Skill Finder" subtitle="Phase 3" />
+                <QuickLink href="/community?tab=lost-found" icon="compass" title="Lost & Found" subtitle="Report & browse" />
+                <QuickLink href="/community?tab=skills" icon="code" title="Skill Finder" subtitle="Find teammates" />
             </div>
 
             // Upcoming Events + Important Notices

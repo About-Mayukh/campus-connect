@@ -5,38 +5,6 @@ use crate::auth::use_auth;
 use crate::components::ui::{Alert, AlertTone, EmptyState, PageHeader};
 
 #[component]
-pub fn CommunityPage() -> impl IntoView {
-    view! {
-        <PageHeader
-            title="Community"
-            subtitle="Lost & Found, Skill Finder, and Project Collaboration."
-            badge="Phase 3"
-        />
-        <EmptyState
-            icon="users"
-            title="Community modules scheduled for Phase 3"
-            description="Lost & Found, Skill Finder, and Project Team Finder schemas and RLS policies are already prepared. Skills you add on your Profile are saved to the database and ready for Skill Finder."
-        />
-    }
-}
-
-#[component]
-pub fn MessagesPage() -> impl IntoView {
-    view! {
-        <PageHeader
-            title="Messages"
-            subtitle="Connection requests and private one-to-one student conversations."
-            badge="Phase 4"
-        />
-        <EmptyState
-            icon="message"
-            title="Messaging scheduled for Phase 4"
-            description="Connection requests, participant-only conversations, messages, and notifications are secured by RLS in supabase/rls.sql and will be enabled in Phase 4."
-        />
-    }
-}
-
-#[component]
 pub fn AdminPage() -> impl IntoView {
     let auth = use_auth();
     let is_admin = move || {

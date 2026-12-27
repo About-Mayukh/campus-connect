@@ -12,11 +12,13 @@ use auth::{AuthContext, RequireAuth};
 use components::layout::AppShell;
 use components::toast::{ToastContext, ToastHost};
 use pages::auth::{ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage};
+use pages::community::CommunityPage;
 use pages::events::EventsPage;
 use pages::home::HomePage;
+use pages::messages::MessagesPage;
 use pages::notices::NoticesPage;
 use pages::profile::{ProfilePage, PublicProfilePage};
-use pages::shell::{AdminPage, CommunityPage, MessagesPage, NotFoundPage};
+use pages::shell::{AdminPage, NotFoundPage};
 
 #[component]
 fn App() -> impl IntoView {
