@@ -59,15 +59,15 @@ pub fn AppShell(children: Children) -> impl IntoView {
         <div class="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col md:flex-row">
             // Desktop Sidebar
             <aside class="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-[#E2E8F0] bg-white">
-                <div class="flex items-center gap-3 px-6 py-5 border-b border-[#E2E8F0]">
-                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-[#172554] text-white shadow-sm">
+                <div class="flex items-center gap-3 px-4 py-5 border-b border-[#E2E8F0]">
+                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#172554] text-white shadow-sm">
                         <Icon name="graduation-cap" class="w-5 h-5" />
                     </div>
                     <div class="min-w-0">
-                        <p class="text-base font-bold tracking-tight text-[#172554] truncate">
+                        <p class="text-base font-bold tracking-tight text-[#172554] leading-tight">
                             "Campus Connect"
                         </p>
-                        <p class="text-xs text-[#64748B] truncate">"One Campus. One Community."</p>
+                        <p class="text-[11px] text-[#64748B] whitespace-nowrap">"One Campus. One Community."</p>
                     </div>
                 </div>
 

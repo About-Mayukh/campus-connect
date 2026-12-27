@@ -82,7 +82,7 @@ pub fn HomePage() -> impl IntoView {
             </div>
 
             // Quick Access Links
-            <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <QuickLink href="/events" icon="calendar" title="Events" subtitle="Browse & register" />
                 <QuickLink href="/notices" icon="megaphone" title="Notices" subtitle="Official updates" />
                 <QuickLink href="/community?tab=lost-found" icon="compass" title="Lost & Found" subtitle="Report & browse" />
