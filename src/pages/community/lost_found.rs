@@ -12,7 +12,7 @@ use crate::components::ui::{
     Spinner, INPUT_CLASS,
 };
 use crate::models::{lost_found_category_label, LostFoundItem};
-use crate::supabase;
+use crate::supabase::{self, app_href};
 
 const ITEM_CATEGORIES: &[&str] = &[
     "electronics",
@@ -303,7 +303,7 @@ pub fn LostFoundPanel() -> impl IntoView {
                                     let id_claim = it.id.clone();
                                     let id_del = it.id.clone();
                                     let id_flag = it.id.clone();
-                                    let profile_href = format!("/profiles/{}", it.reporter_id);
+                                    let profile_href = app_href(&format!("/profiles/{}", it.reporter_id));
                                     let photo = it.photo_url.clone();
                                     let cat_label = it.category_label();
                                     let name = it.item_name;

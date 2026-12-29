@@ -12,7 +12,7 @@ use crate::components::ui::{
     Spinner, INPUT_CLASS,
 };
 use crate::models::{ConnectionRequest, ConversationSummary, MessageItem, NotificationItem};
-use crate::supabase;
+use crate::supabase::{self, app_href};
 
 #[component]
 pub fn MessagesPage() -> impl IntoView {
@@ -249,7 +249,7 @@ pub fn MessagesPage() -> impl IntoView {
                                 description="Visit Skill Finder or a student's public profile to send a connection request."
                             >
                                 <A
-                                    href="/community?tab=skills"
+                                    href=app_href("/community?tab=skills")
                                     attr:class="rounded-lg bg-[#172554] px-4 py-2 text-sm font-medium text-white"
                                 >
                                     "Open Skill Finder"
@@ -286,7 +286,7 @@ pub fn MessagesPage() -> impl IntoView {
                                                 </div>
                                                 <div class="min-w-0">
                                                     <div class="flex flex-wrap items-center gap-2">
-                                                        <A href=format!("/profiles/{other_id}") attr:class="text-sm font-semibold text-[#0F172A] hover:underline">{other_name}</A>
+                                                        <A href=app_href(&format!("/profiles/{other_id}")) attr:class="text-sm font-semibold text-[#0F172A] hover:underline">{other_name}</A>
                                                         <Badge tone=tone>{st}</Badge>
                                                         <span class="text-xs text-[#64748B]">{if is_incoming { "Incoming" } else { "Sent" }}</span>
                                                     </div>
@@ -386,7 +386,7 @@ pub fn MessagesPage() -> impl IntoView {
                                                     </div>
                                                     <div class="flex items-center gap-2 shrink-0 text-xs">
                                                         {link.map(|href| view! {
-                                                            <A href=href attr:class="font-medium text-[#2563EB] hover:underline">"Open"</A>
+                                                            <A href=app_href(&href) attr:class="font-medium text-[#2563EB] hover:underline">"Open"</A>
                                                         })}
                                                         {if !is_read {
                                                             view! {

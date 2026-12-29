@@ -14,7 +14,7 @@ use crate::components::ui::{
 use crate::models::{
     CampusEvent, Notice, PlatformSettings, TeacherVerificationRequest, DEPARTMENTS,
 };
-use crate::supabase;
+use crate::supabase::{self, app_href};
 
 const DOC_TYPES: &str = "application/pdf,image/jpeg,image/png";
 const DOC_MAX_BYTES: u32 = 10 * 1024 * 1024;
@@ -191,11 +191,11 @@ pub fn TeacherDashboardPage() -> impl IntoView {
                                     </p>
                                 </div>
                                 <div class="flex flex-wrap gap-2">
-                                    <A href="/notices" attr:class="inline-flex items-center gap-1.5 rounded-lg bg-[#172554] px-3.5 py-2 text-xs font-medium text-white">
+                                    <A href=app_href("/notices") attr:class="inline-flex items-center gap-1.5 rounded-lg bg-[#172554] px-3.5 py-2 text-xs font-medium text-white">
                                         <Icon name="megaphone" class="w-4 h-4" />
                                         "Publish Notice"
                                     </A>
-                                    <A href="/events" attr:class="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-medium text-[#0F172A]">
+                                    <A href=app_href("/events") attr:class="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-medium text-[#0F172A]">
                                         <Icon name="calendar" class="w-4 h-4" />
                                         "Publish Event"
                                     </A>

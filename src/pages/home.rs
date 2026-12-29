@@ -8,7 +8,7 @@ use crate::auth::use_auth;
 use crate::components::icons::Icon;
 use crate::components::ui::{Badge, BadgeTone, Card, Spinner};
 use crate::models::{CampusEvent, Notice};
-use crate::supabase;
+use crate::supabase::{self, app_href};
 
 #[component]
 pub fn HomePage() -> impl IntoView {
@@ -94,7 +94,7 @@ pub fn HomePage() -> impl IntoView {
                 <Card>
                     <div class="mb-4 flex items-center justify-between">
                         <h2 class="text-base font-semibold text-[#0F172A]">"Upcoming Events"</h2>
-                        <A href="/events" attr:class="text-xs font-medium text-[#2563EB] hover:underline">"View all"</A>
+                        <A href=app_href("/events") attr:class="text-xs font-medium text-[#2563EB] hover:underline">"View all"</A>
                     </div>
                     <Show
                         when=move || !loading.get()
@@ -130,7 +130,7 @@ pub fn HomePage() -> impl IntoView {
                 <Card>
                     <div class="mb-4 flex items-center justify-between">
                         <h2 class="text-base font-semibold text-[#0F172A]">"Important Notices"</h2>
-                        <A href="/notices" attr:class="text-xs font-medium text-[#2563EB] hover:underline">"View all"</A>
+                        <A href=app_href("/notices") attr:class="text-xs font-medium text-[#2563EB] hover:underline">"View all"</A>
                     </div>
                     <Show
                         when=move || !loading.get()
@@ -180,7 +180,7 @@ fn QuickLink(
 ) -> impl IntoView {
     view! {
         <A
-            href=href
+            href=app_href(href)
             attr:class="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm hover:border-[#2563EB]/40 hover:shadow-md"
         >
             <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#172554]/5 text-[#172554]">

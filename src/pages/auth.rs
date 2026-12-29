@@ -9,7 +9,7 @@ use crate::components::icons::Icon;
 use crate::components::toast::use_toast;
 use crate::components::ui::{Alert, AlertTone, Button, ButtonVariant, Card, FormField, INPUT_CLASS};
 use crate::models::{ACADEMIC_YEARS, DEPARTMENTS};
-use crate::supabase;
+use crate::supabase::{self, app_href};
 
 #[component]
 fn AuthCardFrame(title: &'static str, subtitle: &'static str, children: Children) -> impl IntoView {
@@ -138,7 +138,7 @@ pub fn LoginPage() -> impl IntoView {
                     >
                         "Resend verification email"
                     </button>
-                    <A href="/auth/forgot-password" attr:class="font-medium text-[#2563EB] hover:underline">
+                    <A href=app_href("/auth/forgot-password") attr:class="font-medium text-[#2563EB] hover:underline">
                         "Forgot password?"
                     </A>
                 </div>
@@ -154,7 +154,7 @@ pub fn LoginPage() -> impl IntoView {
 
             <p class="mt-5 border-t border-[#E2E8F0] pt-4 text-center text-sm text-[#64748B]">
                 "New to Campus Connect? "
-                <A href="/auth/register" attr:class="font-semibold text-[#2563EB] hover:underline">
+                <A href=app_href("/auth/register") attr:class="font-semibold text-[#2563EB] hover:underline">
                     "Create a student account"
                 </A>
             </p>
@@ -382,7 +382,7 @@ pub fn RegisterPage() -> impl IntoView {
 
             <p class="mt-5 border-t border-[#E2E8F0] pt-4 text-center text-sm text-[#64748B]">
                 "Already have an account? "
-                <A href="/auth/login" attr:class="font-semibold text-[#2563EB] hover:underline">
+                <A href=app_href("/auth/login") attr:class="font-semibold text-[#2563EB] hover:underline">
                     "Sign in"
                 </A>
             </p>
@@ -452,7 +452,7 @@ pub fn ForgotPasswordPage() -> impl IntoView {
             </form>
 
             <p class="mt-5 border-t border-[#E2E8F0] pt-4 text-center text-sm">
-                <A href="/auth/login" attr:class="font-medium text-[#2563EB] hover:underline">
+                <A href=app_href("/auth/login") attr:class="font-medium text-[#2563EB] hover:underline">
                     "Back to Sign In"
                 </A>
             </p>

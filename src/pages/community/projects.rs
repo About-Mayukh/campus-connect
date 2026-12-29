@@ -12,7 +12,7 @@ use crate::components::ui::{
     Spinner, INPUT_CLASS,
 };
 use crate::models::{project_category_label, Project, ProjectApplication};
-use crate::supabase;
+use crate::supabase::{self, app_href};
 
 const PROJECT_CATEGORIES: &[&str] = &[
     "all",
@@ -418,7 +418,7 @@ pub fn ProjectsPanel() -> impl IntoView {
                         let is_admin = auth.session.get().and_then(|s| s.profile).map(|p| p.is_admin()).unwrap_or(false);
                         let existing_app = my_apps.get().get(&proj.id).cloned();
                         let cat_label = proj.category_label();
-                        let owner_href = format!("/profiles/{}", proj.owner_id);
+                        let owner_href = app_href(&format!("/profiles/{}", proj.owner_id));
                         let owner_name = proj.owner.as_ref().map(|o| o.full_name.clone()).unwrap_or_else(|| "Student".to_string());
                         let pid_close = proj.id.clone();
                         let pid_del = proj.id.clone();

@@ -265,6 +265,49 @@ pub fn is_configured() -> bool {
     js_is_configured()
 }
 
+/// Returns the deployment base path (e.g., "" locally/Cloudflare, "/campus-connect" on GitHub Pages).
+pub fn base_path() -> &'static str {
+    option_env!("CAMPUS_BASE_PATH").unwrap_or("").trim_end_matches('/')
+}
+
+/// Prefixes app-internal routes with `base_path()` so `<A href=...>` works under subpaths
+/// (leptos_router 0.8's `use_resolved_path` skips `base` for paths starting with '/').
+pub fn app_href(path: &str) -> String {
+    let base = base_path();
+    if base.is_empty() {
+        return path.to_string();
+    }
+    if path == base || path.starts_with(&format!("{base}/")) || path.starts_with(&format!("{base}?")) {
+        return path.to_string();
+    }
+    if path == "/" {
+        format!("{base}/")
+    } else if path.starts_with('/') {
+        format!("{base}{path}")
+    } else {
+        format!("{base}/{path}")
+    }
+}
+
+/// Strips `base_path()` from a browser pathname so active-link highlighting matches canonical routes.
+pub fn strip_base(pathname: &str) -> String {
+    let base = base_path();
+    if base.is_empty() {
+        return pathname.to_string();
+    }
+    if pathname == base || pathname == format!("{base}/") {
+        "/".to_string()
+    } else if let Some(rest) = pathname.strip_prefix(base) {
+        if rest.starts_with('/') {
+            rest.to_string()
+        } else {
+            format!("/{rest}")
+        }
+    } else {
+        pathname.to_string()
+    }
+}
+
 pub async fn get_current_session() -> Result<Option<AuthSession>, String> {
     parse_response::<AuthSession>(js_get_current_session().await)
 }

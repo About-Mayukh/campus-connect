@@ -7,7 +7,7 @@ use crate::auth::use_auth;
 use crate::components::icons::Icon;
 use crate::components::toast::use_toast;
 use crate::components::ui::{Alert, AlertTone, Badge, BadgeTone, Button, ButtonVariant, Card, VerifiedTeacherBadge};
-use crate::supabase;
+use crate::supabase::{self, app_href, strip_base};
 
 #[component]
 pub fn AppShell(children: ChildrenFn) -> impl IntoView {
@@ -125,8 +125,9 @@ pub fn AppShell(children: ChildrenFn) -> impl IntoView {
 
                 <nav class="flex-1 space-y-1 px-3 py-2" aria-label="Primary navigation">
                     {move || nav_items().into_iter().map(|(href, label, icon)| {
+                        let resolved = app_href(href);
                         let is_active = move || {
-                            let path = location.pathname.get();
+                            let path = strip_base(&location.pathname.get());
                             if href == "/" {
                                 path == "/"
                             } else {
@@ -135,7 +136,7 @@ pub fn AppShell(children: ChildrenFn) -> impl IntoView {
                         };
                         view! {
                             <A
-                                href=href
+                                href=resolved
                                 attr:class=move || {
                                     if is_active() {
                                         "flex items-center gap-3 rounded-lg bg-[#172554] px-3.5 py-2.5 text-sm font-medium text-white shadow-sm"
@@ -172,9 +173,9 @@ pub fn AppShell(children: ChildrenFn) -> impl IntoView {
                                 "Campus Board"
                             </p>
                             <A
-                                href="/notices"
+                                href=app_href("/notices")
                                 attr:class=move || {
-                                    let path = location.pathname.get();
+                                    let path = strip_base(&location.pathname.get());
                                     if path == "/notices" {
                                         "flex items-center gap-3 rounded-lg bg-[#172554] px-3.5 py-2.5 text-sm font-medium text-white shadow-sm"
                                     } else {
@@ -187,9 +188,9 @@ pub fn AppShell(children: ChildrenFn) -> impl IntoView {
                             </A>
                             <Show when=move || auth.session.get().is_some()>
                                 <A
-                                    href="/student/submit-notice"
+                                    href=app_href("/student/submit-notice")
                                     attr:class=move || {
-                                        let path = location.pathname.get();
+                                        let path = strip_base(&location.pathname.get());
                                         if path == "/student/submit-notice" {
                                             "flex items-center gap-3 rounded-lg bg-[#172554] px-3.5 py-2.5 text-sm font-medium text-white shadow-sm"
                                         } else {
@@ -211,14 +212,14 @@ pub fn AppShell(children: ChildrenFn) -> impl IntoView {
                         fallback=|| view! {
                             <div class="flex flex-col gap-2">
                                 <A
-                                    href="/auth/login"
+                                    href=app_href("/auth/login")
                                     attr:class="flex items-center justify-center gap-2 rounded-lg bg-[#172554] px-3.5 py-2 text-sm font-medium text-white hover:bg-[#1E3A8A]"
                                 >
                                     <Icon name="log-in" class="w-4 h-4" />
                                     <span>"Sign In"</span>
                                 </A>
                                 <A
-                                    href="/auth/register"
+                                    href=app_href("/auth/register")
                                     attr:class="flex items-center justify-center rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
                                 >
                                     "Create Account"
@@ -275,7 +276,7 @@ pub fn AppShell(children: ChildrenFn) -> impl IntoView {
 
             // Mobile Header
             <header class="md:hidden sticky top-0 z-30 flex items-center justify-between border-b border-[#E2E8F0] bg-white px-4 py-3">
-                <A href="/" attr:class="flex items-center gap-2.5">
+                <A href=app_href("/") attr:class="flex items-center gap-2.5">
                     <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-[#172554] text-white">
                         <Icon name="graduation-cap" class="w-4 h-4" />
                     </div>
@@ -284,7 +285,7 @@ pub fn AppShell(children: ChildrenFn) -> impl IntoView {
                 <Show
                     when=move || auth.session.get().is_some()
                     fallback=|| view! {
-                        <A href="/auth/login" attr:class="rounded-lg bg-[#172554] px-3 py-1.5 text-xs font-medium text-white">
+                        <A href=app_href("/auth/login") attr:class="rounded-lg bg-[#172554] px-3 py-1.5 text-xs font-medium text-white">
                             "Sign In"
                         </A>
                     }
@@ -357,13 +358,14 @@ pub fn AppShell(children: ChildrenFn) -> impl IntoView {
             // Mobile Bottom Navigation
             <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 border-t border-[#E2E8F0] bg-white" aria-label="Mobile navigation">
                 {mobile_items.into_iter().map(|(href, label, icon)| {
+                    let resolved = app_href(href);
                     let is_active = move || {
-                        let path = location.pathname.get();
+                        let path = strip_base(&location.pathname.get());
                         if href == "/" { path == "/" } else { path == href || path.starts_with(&format!("{href}/")) }
                     };
                     view! {
                         <A
-                            href=href
+                            href=resolved
                             attr:class=move || {
                                 if is_active() {
                                     "flex flex-col items-center justify-center gap-0.5 py-2.5 text-[11px] font-semibold text-[#172554]"

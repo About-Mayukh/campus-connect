@@ -9,6 +9,7 @@ use leptos_router::hooks::use_query_map;
 use crate::auth::use_auth;
 use crate::components::icons::Icon;
 use crate::components::ui::{EmptyState, PageHeader};
+use crate::supabase::app_href;
 
 use lost_found::LostFoundPanel;
 use projects::ProjectsPanel;
@@ -70,7 +71,7 @@ pub fn CommunityPage() -> impl IntoView {
                     description="Lost & Found, Skill Finder, and Project Collaboration are restricted to verified campus accounts via Supabase Row Level Security."
                 >
                     <A
-                        href="/auth/login"
+                        href=app_href("/auth/login")
                         attr:class="inline-flex items-center gap-2 rounded-lg bg-[#172554] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#1E3A8A]"
                     >
                         "Sign In"

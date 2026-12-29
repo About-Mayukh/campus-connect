@@ -30,7 +30,7 @@ use teacher_client_side::TeacherDashboardPage;
 fn App() -> impl IntoView {
     ToastContext::provide();
     AuthContext::provide();
-    let base_path = option_env!("CAMPUS_BASE_PATH").unwrap_or("");
+    let base_path = supabase::base_path();
 
     view! {
         <Router base=base_path>

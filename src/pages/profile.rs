@@ -13,7 +13,7 @@ use crate::components::ui::{
     PageHeader, Spinner, VerifiedTeacherBadge, INPUT_CLASS,
 };
 use crate::models::{Profile, Skill, ACADEMIC_YEARS, DEPARTMENTS};
-use crate::supabase;
+use crate::supabase::{self, app_href};
 
 const AVATAR_TYPES: &str = "image/jpeg,image/png,image/webp";
 const AVATAR_MAX_BYTES: u32 = 2 * 1024 * 1024;
@@ -254,7 +254,7 @@ pub fn ProfilePage() -> impl IntoView {
                     let dept_disp = if p.department.is_empty() { "Not set".to_string() } else { p.department.clone() };
                     let year_disp = if p.academic_year.is_empty() { "Not set".to_string() } else { p.academic_year.clone() };
                     let interests_disp = p.interests.clone();
-                    let public_href = format!("/profiles/{}", p.id);
+                    let public_href = app_href(&format!("/profiles/{}", p.id));
 
                     view! {
                         <div class="space-y-6">
@@ -620,7 +620,7 @@ pub fn PublicProfilePage() -> impl IntoView {
                         title="Profile not found"
                         description="This profile may not exist, or you may need to sign in to view student profiles."
                     >
-                        <A href="/" attr:class="rounded-lg bg-[#172554] px-4 py-2 text-sm font-medium text-white">"Back Home"</A>
+                        <A href=app_href("/") attr:class="rounded-lg bg-[#172554] px-4 py-2 text-sm font-medium text-white">"Back Home"</A>
                     </EmptyState>
                 }.into_any(),
                 Some(p) => {

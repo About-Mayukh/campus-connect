@@ -7,7 +7,7 @@ use crate::components::ui::{
     Alert, AlertTone, Badge, BadgeTone, Card, EmptyState, Spinner, INPUT_CLASS,
 };
 use crate::models::{SkillDirectoryEntry, ACADEMIC_YEARS, DEPARTMENTS, POPULAR_SKILLS};
-use crate::supabase;
+use crate::supabase::{self, app_href};
 
 #[component]
 pub fn SkillFinderPanel() -> impl IntoView {
@@ -42,7 +42,7 @@ pub fn SkillFinderPanel() -> impl IntoView {
                         "Search students by skill to find hackathon teammates and project collaborators."
                     </p>
                     <A
-                        href="/profile"
+                        href=app_href("/profile")
                         attr:class="inline-flex items-center gap-1.5 text-xs font-medium text-[#2563EB] hover:underline shrink-0"
                     >
                         <Icon name="plus" class="w-3.5 h-3.5" />
@@ -133,7 +133,7 @@ pub fn SkillFinderPanel() -> impl IntoView {
                             <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                                 {list.into_iter().map(|p| {
                                     let initials = p.initials();
-                                    let profile_href = format!("/profiles/{}", p.id);
+                                    let profile_href = app_href(&format!("/profiles/{}", p.id));
                                     let name = p.full_name;
                                     let dept = if p.department.is_empty() { "Department unset".to_string() } else { p.department };
                                     let yr = if p.academic_year.is_empty() { "Year unset".to_string() } else { p.academic_year };
