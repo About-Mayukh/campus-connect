@@ -20,9 +20,10 @@ fi
 
 rustup target add wasm32-unknown-unknown
 
-# Install prebuilt Trunk binary into writable LOCAL_BIN
+# Use static musl binaries to avoid GLIBC version mismatches on Amazon Linux / Vercel
+ARCH="$(uname -m)"
 if ! command -v trunk >/dev/null 2>&1; then
-  curl -sSfL https://github.com/trunk-rs/trunk/releases/latest/download/trunk-x86_64-unknown-linux-gnu.tar.gz \
+  curl -sSfL "https://github.com/trunk-rs/trunk/releases/latest/download/trunk-${ARCH}-unknown-linux-musl.tar.gz" \
     | tar -xz -C "$LOCAL_BIN"
 fi
 
