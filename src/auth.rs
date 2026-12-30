@@ -2,6 +2,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::Redirect;
 
+use crate::components::toast::ToastContext;
 use crate::components::ui::Spinner;
 use crate::models::AuthSession;
 use crate::supabase;
@@ -48,6 +49,15 @@ impl AuthContext {
                 Err(err) => {
                     self.db_error.set(Some(err));
                     self.session.set(None);
+                }
+            }
+            if let Some(notice) = supabase::consume_auth_hash_notice() {
+                if let Some(toast) = use_context::<ToastContext>() {
+                    if notice.kind == "error" {
+                        toast.error(notice.message);
+                    } else {
+                        toast.success(notice.message);
+                    }
                 }
             }
             self.loading.set(false);

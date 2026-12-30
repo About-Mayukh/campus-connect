@@ -83,16 +83,51 @@
       }
     },
 
+    // Reads Supabase auth callback hash messages (e.g. otp_expired or email confirmed)
+    // and cleans the URL fragment so the user gets a clear message instead of a silent failure.
+    consumeAuthHashNotice() {
+      try {
+        const rawHash = window.location.hash || "";
+        if (!rawHash || rawHash.length < 2) return ok(null);
+        const params = new URLSearchParams(rawHash.slice(1));
+        const errCode = params.get("error_code");
+        const errDesc = params.get("error_description");
+        const err = params.get("error");
+        const authType = params.get("type");
+
+        if (err || errCode || errDesc) {
+          const cleanUrl = window.location.pathname + window.location.search;
+          window.history.replaceState({}, document.title, cleanUrl);
+          const friendly =
+            errCode === "otp_expired"
+              ? "This verification link is invalid or has expired. Request a new link from Sign In → Resend verification email."
+              : (errDesc ? errDesc.replace(/\+/g, " ") : "Email verification failed. Please request a new link.");
+          return ok({ kind: "error", message: friendly });
+        }
+
+        if (authType === "signup") {
+          const cleanUrl = window.location.pathname + window.location.search;
+          window.history.replaceState({}, document.title, cleanUrl);
+          return ok({ kind: "success", message: "Your email has been verified! Welcome to Campus Connect." });
+        }
+
+        return ok(null);
+      } catch (_) {
+        return ok(null);
+      }
+    },
+
     // Only allows requesting 'student' or 'teacher' (DB trigger rejects/downgrades anything else).
     async signUp(fullName, email, password, department, academicYear, requestedRole) {
       try {
         const sb = ensureClient();
         const safeRole = requestedRole === "teacher" ? "teacher" : "student";
+        const redirectBase = `${window.location.origin}${cfg.basePath || ""}/`;
         const { data, error } = await sb.auth.signUp({
           email,
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}${cfg.basePath || ""}/auth/login`,
+            emailRedirectTo: redirectBase,
             data: {
               full_name: fullName,
               department,
@@ -198,7 +233,7 @@
         const { error } = await sb.auth.resend({
           type: "signup",
           email,
-          options: { emailRedirectTo: `${window.location.origin}${cfg.basePath || ""}/auth/login` },
+          options: { emailRedirectTo: `${window.location.origin}${cfg.basePath || ""}/` },
         });
         if (error) return fail(error);
         return ok(true);

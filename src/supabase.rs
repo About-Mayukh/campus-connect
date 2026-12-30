@@ -13,6 +13,9 @@ extern "C" {
     #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = isConfigured)]
     fn js_is_configured() -> bool;
 
+    #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = consumeAuthHashNotice)]
+    fn js_consume_auth_hash_notice() -> JsValue;
+
     #[wasm_bindgen(js_namespace = ["window", "CampusSupabase"], js_name = getCurrentSession)]
     async fn js_get_current_session() -> JsValue;
 
@@ -263,6 +266,18 @@ fn parse_response<T: DeserializeOwned>(value: JsValue) -> Result<Option<T>, Stri
 
 pub fn is_configured() -> bool {
     js_is_configured()
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct AuthHashNotice {
+    pub kind: String,
+    pub message: String,
+}
+
+pub fn consume_auth_hash_notice() -> Option<AuthHashNotice> {
+    parse_response::<AuthHashNotice>(js_consume_auth_hash_notice())
+        .ok()
+        .flatten()
 }
 
 /// Returns the deployment base path (e.g., "" locally/Cloudflare, "/campus-connect" on GitHub Pages).
